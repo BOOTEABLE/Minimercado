@@ -80,7 +80,7 @@ Copia y crea estos **25 Issues** en la pestaña **Issues** del repositorio de Gi
 
 ---
 
-## PERSONA 5 — Control de Caja, Clientes y Reportes (Carlos Pilatuña)
+## PERSONA 5 — Control de Caja, Clientes y Reportes 
 - [ ] **Issue #21: [Tarea 21] Apertura de caja, bloqueo sin turno y saldo en tiempo real (RF-05.01, RF-05.02)**
   - Etiquetas: `persona-5`, `caja`
   - Descripción: Implementar apertura de `cajas_turno` con base inicial, bloqueo de operaciones si no hay turno abierto y cálculo de saldo en tiempo real considerando retiros autorizados.
