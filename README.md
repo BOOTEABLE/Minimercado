@@ -9,11 +9,10 @@ Backend REST desarrollado en **Spring Boot 3 (Java 21)** aplicando **Arquitectur
 | Integrante | Rol / Módulo Asignado | Tareas (Issues) |
 | :--- | :--- | :--- |
 | **Ortega Constante Emily Mabel** | **Persona 1**: Arquitectura Base, Seguridad, Auditoría y Parámetros (`roles`, `usuarios`, `auditoria_logs`, `configuracion_general`) | Tareas 1 – 5 |
-| **Integrante Persona 2** | **Persona 2**: Catálogo, Inventario y Kardex (`categorias`, `productos`, `movimientos_kardex`) | Tareas 6 – 10 |
-| **Integrante Persona 3** | **Persona 3**: Proveedores y Órdenes de Compra / Recepción (`proveedores`, `ordenes_compra`, `detalle_orden_compra`) | Tareas 11 – 15 |
-| **Integrante Persona 4** | **Persona 4**: Ventas POS, Promociones y Facturación (`ventas`, `detalle_ventas`, `cajas_turno`, `pagos`, `clientes`) | Tareas 16 – 20 |
-
-*(Grupo base completo: Coronel Quilachamin Carlos Alejandro, Delgado Salgado Dilan Andres, Espinosa Huanca Marco Antonio, Ortega Constante Emily Mabel, Pilatuña Roldan Carlos Jose).*
+| **Delgado Salgado Dilan Andres** | **Persona 2**: Catálogo, Inventario y Kardex (`categorias`, `productos`, `movimientos_kardex`) | Tareas 6 – 10 |
+| **Espinosa Huanca Marco Antonio** | **Persona 3**: Proveedores y Órdenes de Compra / Recepción (`proveedores`, `ordenes_compra`, `detalle_orden_compra`) | Tareas 11 – 15 |
+| **Coronel Quilachamin Carlos Alejandro** | **Persona 4**: Ventas POS, Promociones y Facturación (`ventas`, `detalle_ventas`) | Tareas 16 – 20 |
+| **Pilatuña Roldan Carlos Jose** | **Persona 5**: Control de Caja, Clientes y Reportes (`cajas_turno`, `pagos`, `clientes`, `ReporteService`) | Tareas 21 – 25 |
 
 ---
 
@@ -21,7 +20,7 @@ Backend REST desarrollado en **Spring Boot 3 (Java 21)** aplicando **Arquitectur
 
 El sistema implementa un **Monolito Modular en Capas** alineado con la Figura 1 de T02.03:
 
-```text
+~~~~text
 ec.edu.ups.minimercado
 ├── config/       → Swagger/OpenAPI, Spring Security (RBAC + BCrypt + JWT 15 min), GlobalExceptionHandler, DataInitializer
 ├── response/     → Clases estándar ResponseRest<T> y ErrorRest
@@ -32,7 +31,7 @@ ec.edu.ups.minimercado
 ├── repository/   → Interfaces JpaRepository / CrudRepository
 ├── service/      → Interfaces XxxService + implementaciones @Service (lógica de negocio y transacciones ACID)
 └── controller/   → Controladores @RestController que devuelven ResponseEntity<ResponseRest<...>>
-```
+~~~~
 
 ### Decisiones Arquitectónicas Aplicadas
 - **DA-01**: Monolito modular en capas sobre base de datos relacional única (PostgreSQL en 3FN, ver `docs/schema.sql`).
@@ -73,22 +72,26 @@ ec.edu.ups.minimercado
 
 ### Opción A: Con PostgreSQL (producción / entorno del grupo)
 1. Crear la base de datos en PostgreSQL:
-   ```sql
-   CREATE DATABASE minimercado_db;
-   ```
+
+~~~~sql
+CREATE DATABASE minimercado_db;
+~~~~
+
    *(Opcionalmente puedes ejecutar `docs/schema.sql` para crear el esquema completo del ERD).*
 2. Configurar credenciales mediante variables de entorno o en `src/main/resources/application.properties`:
-   ```powershell
-   $env:DB_URL="jdbc:postgresql://localhost:5432/minimercado_db"
-   $env:DB_USERNAME="postgres"
-   $env:DB_PASSWORD="tu_password"
-   .\mvnw.cmd spring-boot:run
-   ```
+
+~~~~powershell
+$env:DB_URL="jdbc:postgresql://localhost:5432/minimercado_db"
+$env:DB_USERNAME="postgres"
+$env:DB_PASSWORD="tu_password"
+.\mvnw.cmd spring-boot:run
+~~~~
 
 ### Opción B: Modo rápido local con H2 en memoria (sin configurar PostgreSQL)
-```powershell
+
+~~~~powershell
 .\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=h2"
-```
+~~~~
 
 ### Acceso a Swagger UI y credenciales iniciales
 - **Swagger UI**: `http://localhost:8080/swagger-ui.html`
@@ -99,9 +102,10 @@ ec.edu.ups.minimercado
 - Para probar endpoints protegidos en Swagger: ejecuta `POST /api/auth/login`, copia el campo `token` y pégalo en el botón **Authorize** (arriba a la derecha).
 
 ### Ejecutar pruebas automatizadas
-```powershell
+
+~~~~powershell
 .\mvnw.cmd test
-```
+~~~~
 
 ---
 
@@ -113,5 +117,6 @@ Para cumplir con la trazabilidad exigida en la rúbrica de T02.03:
    - `feature/persona2-catalogo-inventario`
    - `feature/persona3-proveedores-compras`
    - `feature/persona4-ventas-pos`
-2. **Cada integrante debe subir únicamente sus propios commits desde su cuenta personal de GitHub**, referenciando su Issue (ej. `feat(roles): implementar CRUD de roles y permisos #2`).
-3. El listado completo de los 20 Issues para cargar en la pestaña **Issues** de GitHub se encuentra en [`docs/GITHUB_ISSUES.md`](docs/GITHUB_ISSUES.md).
+   - `feature/persona5-caja-clientes-reportes`
+2. **Cada integrante debe subir únicamente sus propios commits desde su cuenta personal de GitHub**, referenciando su Issue (ej. `feat(caja): apertura de turno y saldo en tiempo real #21`).
+3. El listado completo de los **25 Issues** (referencia en [`docs/GITHUB_ISSUES.md`](docs/GITHUB_ISSUES.md)) debe crearse y asignarse en la pestaña **Issues** de GitHub, enlazando cada PR/commit a su número real.
