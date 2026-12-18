@@ -1,6 +1,6 @@
 # Sistema de Gestión de Minimercado — Backend REST (Grupo 03)
 
-Backend REST desarrollado en **Spring Boot 3 (Java 21)** aplicando **Arquitectura en Capas** (`Modelo -> Repositorio -> Servicio -> Controlador`), persistencia relacional en **PostgreSQL (3FN)** y documentación interactiva con **Swagger / OpenAPI 3**, conforme a la **SRS (T02.01)**, la **SDD (T02.02)** y la **Tarea T02.03** de la asignatura Ingeniería de Software — **Universidad Politécnica Salesiana (Ecuador)**.
+Backend REST desarrollado en **Python (FastAPI + SQLAlchemy)** aplicando **Arquitectura en Capas** (`Modelo -> Repositorio -> Servicio -> Controlador`), persistencia relacional en **PostgreSQL (3FN)** (con soporte automático a **SQLite** para pruebas locales) y documentación interactiva con **Swagger / OpenAPI 3**, conforme a la **SRS (T02.01)**, la **SDD (T02.02)** y la **Tarea T02.03** de Ingeniería de Software — **Universidad Politécnica Salesiana (Ecuador)**.
 
 ---
 
@@ -19,40 +19,37 @@ Backend REST desarrollado en **Spring Boot 3 (Java 21)** aplicando **Arquitectur
 
 ## Arquitectura del Sistema (SDD T02.02 — DA-01, DA-02, DA-03)
 
-El sistema implementa un **Monolito Modular en Capas** alineado con la Figura 1 de T02.03:
-
 ```text
-ec.edu.ups.minimercado
-├── config/       → Swagger/OpenAPI, Spring Security (RBAC + BCrypt + JWT 15 min), GlobalExceptionHandler, DataInitializer
-├── response/     → Clases estándar ResponseRest<T> y ErrorRest
-├── exception/    → Excepciones de negocio, recurso no encontrado y no autorizado
-├── util/         → IdentificacionValidator (Cédula ecuatoriana 10 dígitos y RUC 13 dígitos)
-├── model/        → Entidades JPA (@Entity, @Table) mapeadas al ERD en 3FN
-├── dto/          → Objetos de transferencia y validación (@Valid)
-├── repository/   → Interfaces JpaRepository / CrudRepository
-├── service/      → Interfaces XxxService + implementaciones @Service (lógica de negocio y transacciones ACID)
-└── controller/   → Controladores @RestController que devuelven ResponseEntity<ResponseRest<...>>
+minimercado-backend/
+├── app/
+│   ├── main.py              → Aplicación FastAPI, Swagger (/docs), manejador global de excepciones y semilla
+│   ├── config/              → settings.py, database.py (PostgreSQL/SQLite), security.py (BCrypt + JWT 15 min + RBAC), data_initializer.py
+│   ├── response/            → Clases estándar ResponseRest[T] y ErrorRest (Figura 1 T02.03)
+│   ├── exceptions/          → Excepciones tipadas (Business, NotFound, Unauthorized, Forbidden)
+│   ├── utils/               → identificacion_validator.py (Cédula ecuatoriana 10 dígitos y RUC 13 dígitos)
+│   ├── models/              → Modelos ORM SQLAlchemy mapeados al ERD en 3FN
+│   ├── schemas/             → Esquemas Pydantic de entrada/salida y validación
+│   ├── repositories/        → Capa de acceso a datos (consultas SQLAlchemy)
+│   ├── services/            → Capa de lógica de negocio y auditoría automática
+│   └── controllers/         → Routers FastAPI que devuelven ResponseRest[...]
+├── docs/                    → schema.sql (DDL PostgreSQL 3FN), GITHUB_ISSUES.md, ANEXO_IA_PERSONA1.md
+└── tests/                   → Pruebas unitarias y de integración con pytest
 ```
-
-### Decisiones Arquitectónicas Aplicadas
-- **DA-01**: Monolito modular en capas sobre base de datos relacional única (PostgreSQL en 3FN, ver `docs/schema.sql`).
-- **DA-02**: Transacciones ACID (`@Transactional`) garantizando consistencia de datos y rollback automático ante fallos.
-- **DA-03**: Seguridad RBAC centralizada en backend, contraseñas cifradas con **BCrypt**, bloqueo automático tras **3 intentos fallidos**, expiración/inactividad de sesión a los **15 minutos** y **bitácora de auditoría inmutable**.
 
 ---
 
-## Servicios Implementados — Persona 1 (Módulo de Configuración y Seguridad)
+## Servicios Implementados — Persona 1
 
 | RF / RNF | Endpoint | Método | Descripción |
 | :--- | :--- | :---: | :--- |
 | **RF-01.01** | `/api/roles` | `GET`, `POST` | Listar y crear perfiles con permisos granulares por módulo |
-| **RF-01.01** | `/api/roles/{id}` | `GET`, `PUT` | Consultar y editar rol |
-| **RF-01.01** | `/api/roles/{id}/permisos` | `PATCH` | Actualizar permisos (`lectura`, `creacion`, `modificacion`, `anulacion`) |
-| **RF-01.01** | `/api/roles/{id}/estado` | `PATCH` | Activar / desactivar rol (borrado lógico) |
+| **RF-01.01** | `/api/roles/{id_rol}` | `GET`, `PUT` | Consultar y editar rol |
+| **RF-01.01** | `/api/roles/{id_rol}/permisos` | `PATCH` | Actualizar permisos (`lectura`, `creacion`, `modificacion`, `anulacion`) |
+| **RF-01.01** | `/api/roles/{id_rol}/estado` | `PATCH` | Activar / desactivar rol (borrado lógico) |
 | **RF-01.02, RNF-02** | `/api/usuarios` | `GET`, `POST` | Listar y registrar usuarios (valida cédula 10 dígitos y cifra con BCrypt) |
-| **RF-01.02** | `/api/usuarios/{id}` | `GET`, `PUT` | Consultar y editar usuario |
-| **RF-01.02** | `/api/usuarios/{id}/estado` | `PATCH` | Activar / inactivar cuenta |
-| **RF-01.03** | `/api/usuarios/{id}/desbloquear` | `PATCH` | Desbloquear cuenta bloqueada por intentos fallidos |
+| **RF-01.02** | `/api/usuarios/{id_usuario}` | `GET`, `PUT` | Consultar y editar usuario |
+| **RF-01.02** | `/api/usuarios/{id_usuario}/estado` | `PATCH` | Activar / inactivar cuenta |
+| **RF-01.03** | `/api/usuarios/{id_usuario}/desbloquear` | `PATCH` | Desbloquear cuenta bloqueada por intentos fallidos |
 | **RF-01.03, RNF-02** | `/api/auth/login` | `POST` | Login JWT (bloqueo al 3er intento fallido, sesión de 15 min) |
 | **RF-01.03** | `/api/auth/me` | `GET` | Consultar sesión y permisos del usuario autenticado |
 | **RF-01.03** | `/api/auth/logout` | `POST` | Revocar sesión activa |
@@ -67,51 +64,38 @@ ec.edu.ups.minimercado
 
 ## Cómo Ejecutar el Proyecto
 
-### Requisitos previos
-- **Java 21+** (probado con JDK 21 y JDK 25)
-- **PostgreSQL 14+** (opcional si usas el perfil `h2` en memoria para pruebas rápidas)
-
-### Opción A: Con PostgreSQL (producción / entorno del grupo)
-1. Crear la base de datos en PostgreSQL:
-   ```sql
-   CREATE DATABASE minimercado_db;
-   ```
-   *(Opcionalmente puedes ejecutar `docs/schema.sql` para crear el esquema completo del ERD).*
-2. Configurar credenciales mediante variables de entorno o en `src/main/resources/application.properties`:
-   ```powershell
-   $env:DB_URL="jdbc:postgresql://localhost:5432/minimercado_db"
-   $env:DB_USERNAME="postgres"
-   $env:DB_PASSWORD="tu_password"
-   .\mvnw.cmd spring-boot:run
-   ```
-
-### Opción B: Modo rápido local con H2 en memoria (sin configurar PostgreSQL)
+### 1. Crear entorno virtual e instalar dependencias
 ```powershell
-.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=h2"
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
 ```
 
-### Acceso a Swagger UI y credenciales iniciales
-- **Swagger UI**: `http://localhost:8080/swagger-ui.html`
-- **OpenAPI JSON**: `http://localhost:8080/v3/api-docs`
-- **Usuario Administrador inicial (semilla)**:
-  - `username`: `admin`
-  - `password`: `Admin2026`
-- Para probar endpoints protegidos en Swagger: ejecuta `POST /api/auth/login`, copia el campo `token` y pégalo en el botón **Authorize** (arriba a la derecha).
+### 2. Configurar base de datos (opcional)
+- Por defecto funciona al instante con **SQLite local** (`minimercado.db`).
+- Para usar **PostgreSQL** (ver `docs/schema.sql`), copia `.env.example` a `.env` y define:
+  ```env
+  DATABASE_URL=postgresql+psycopg2://postgres:TU_CLAVE@localhost:5432/minimercado_db
+  ```
 
-### Ejecutar pruebas automatizadas
+### 3. Levantar el servidor y abrir Swagger
 ```powershell
-.\mvnw.cmd test
+uvicorn app.main:app --reload
+```
+- **Swagger UI**: `http://127.0.0.1:8000/docs`
+- **ReDoc**: `http://127.0.0.1:8000/redoc`
+- **Usuario administrador inicial (semilla)**: `admin` / `Admin2026`
+  - Ejecuta `POST /api/auth/login`, copia el `token` y pégalo en el botón **Authorize** de Swagger.
+
+### 4. Ejecutar pruebas automatizadas
+```powershell
+pytest -v
 ```
 
 ---
 
 ## Flujo de Trabajo Colaborativo en GitHub
 
-Para cumplir con la trazabilidad exigida en la rúbrica de T02.03:
-1. Cada integrante debe trabajar en **su propia rama** creada desde `main`:
-   - `feature/persona1-base-seguridad`
-   - `feature/persona2-catalogo-inventario`
-   - `feature/persona3-proveedores-compras`
-   - `feature/persona4-ventas-pos`
-2. **Cada integrante debe subir únicamente sus propios commits desde su cuenta personal de GitHub**, referenciando su Issue (ej. `feat(roles): implementar CRUD de roles y permisos #2`).
-3. El listado completo de los 20 Issues para cargar en la pestaña **Issues** de GitHub se encuentra en [`docs/GITHUB_ISSUES.md`](docs/GITHUB_ISSUES.md).
+1. Cada integrante trabaja en su propia rama desde `main` (`feature/persona2-catalogo`, `feature/persona3-proveedores`, `feature/persona4-ventas`).
+2. Cada integrante sube **únicamente sus propios commits** desde su cuenta personal referenciando su Issue.
+3. El listado completo de los 20 Issues está en [`docs/GITHUB_ISSUES.md`](docs/GITHUB_ISSUES.md).
