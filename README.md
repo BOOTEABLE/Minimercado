@@ -9,11 +9,10 @@ Backend REST desarrollado en **Python (FastAPI + SQLAlchemy)** aplicando **Arqui
 | Integrante | Rol / Módulo Asignado | Tareas (Issues) |
 | :--- | :--- | :--- |
 | **Ortega Constante Emily Mabel** | **Persona 1**: Arquitectura Base, Seguridad, Auditoría y Parámetros (`roles`, `usuarios`, `auditoria_logs`, `configuracion_general`) | Tareas 1 – 5 |
-| **Integrante Persona 2** | **Persona 2**: Catálogo, Inventario y Kardex (`categorias`, `productos`, `movimientos_kardex`) | Tareas 6 – 10 |
-| **Integrante Persona 3** | **Persona 3**: Proveedores y Órdenes de Compra / Recepción (`proveedores`, `ordenes_compra`, `detalle_orden_compra`) | Tareas 11 – 15 |
-| **Integrante Persona 4** | **Persona 4**: Ventas POS, Promociones y Facturación (`ventas`, `detalle_ventas`, `cajas_turno`, `pagos`, `clientes`) | Tareas 16 – 20 |
-
-*(Grupo base completo: Coronel Quilachamin Carlos Alejandro, Delgado Salgado Dilan Andres, Espinosa Huanca Marco Antonio, Ortega Constante Emily Mabel, Pilatuña Roldan Carlos Jose).*
+| **Delgado Salgado Dilan Andres** | **Persona 2**: Catálogo, Inventario y Kardex (`categorias`, `productos`, `movimientos_kardex`) | Tareas 6 – 10 |
+| **Espinosa Huanca Marco Antonio** | **Persona 3**: Proveedores y Órdenes de Compra / Recepción (`proveedores`, `ordenes_compra`, `detalle_orden_compra`) | Tareas 11 – 15 |
+| **Coronel Quilachamin Carlos Alejandro** | **Persona 4**: Ventas POS, Promociones y Facturación (`ventas`, `detalle_ventas`) | Tareas 16 – 20 |
+| **Pilatuña Roldan Carlos Jose** | **Persona 5**: Control de Caja, Clientes y Reportes (`cajas_turno`, `pagos`, `clientes`, `ReporteService`) | Tareas 21 – 25 |
 
 ---
 
@@ -96,6 +95,6 @@ pytest -v
 
 ## Flujo de Trabajo Colaborativo en GitHub
 
-1. Cada integrante trabaja en su propia rama desde `main` (`feature/persona2-catalogo`, `feature/persona3-proveedores`, `feature/persona4-ventas`).
+1. Cada integrante trabaja en su propia rama desde `main` (`feature/persona2-catalogo`, `feature/persona3-proveedores`, `feature/persona4-ventas`, `feature/persona5-caja-reportes`).
 2. Cada integrante sube **únicamente sus propios commits** desde su cuenta personal referenciando su Issue.
-3. El listado completo de los 20 Issues está en [`docs/GITHUB_ISSUES.md`](docs/GITHUB_ISSUES.md).
+3. El listado completo de los 25 Issues está en [`docs/GITHUB_ISSUES.md`](docs/GITHUB_ISSUES.md).
