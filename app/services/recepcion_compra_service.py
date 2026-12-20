@@ -227,7 +227,8 @@ class RecepcionCompraService:
                             f"No existe un producto con ID {item.id_producto}",
                             "id_producto",
                         )
-                    producto.stock_actual = (producto.stock_actual or 0) + cantidad_ingresada
+                    saldo_anterior = producto.stock_actual or 0
+                    producto.stock_actual = saldo_anterior + cantidad_ingresada
                     acumulado_actual[item.id_producto] = (
                         acumulado_actual.get(item.id_producto, 0) + cantidad_ingresada
                     )
@@ -242,6 +243,7 @@ class RecepcionCompraService:
                             id_usuario=id_usuario_actor,
                             tipo="ENTRADA_COMPRA",
                             cantidad=cantidad_ingresada,
+                            saldo_anterior=saldo_anterior,
                             saldo_resultante=producto.stock_actual,
                             motivo=motivo[:200],
                             fecha_hora=ahora,
