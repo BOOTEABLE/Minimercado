@@ -1,6 +1,12 @@
 import os
 import tempfile
-
+from decimal import Decimal
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from app.config.database import SessionLocal
+from app.models.venta import Venta
+from app.services.adapters import PagoPortAdapter
+from app.services.ventas.ventas_service import VentasService
 # Garantiza BD SQLite temporal aislada si se corre este test solo o junto a test_persona1
 if "DATABASE_URL" not in os.environ:
     _tmp_db = os.path.join(tempfile.gettempdir(), "minimercado_test_persona5.db")
@@ -95,3 +101,89 @@ def test_caja_apertura_y_turno_vigente():
         r_vig = client.get("/api/caja/turnos/vigente", headers=headers)
         assert r_vig.status_code == 200
         assert r_vig.json()["data"][0]["id_turno"] == turno["id_turno"]
+
+def test_pagos_mixto_vuelto_saldo_caja_y_comprobante():
+    # 1. PagoPortAdapter devuelve [] si la tabla 'pagos' no existe aún en un engine aislado
+    isolated_engine = create_engine("sqlite:///:memory:")
+    with Session(isolated_engine) as isolated_db:
+        assert PagoPortAdapter(isolated_db).obtener_pagos_de_venta(1) == []
+
+    # 2. Flujo integrado con TestClient
+    with TestClient(app) as client:
+        token = _login_admin(client)
+        headers = {"Authorization": f"Bearer {token}"}
+
+        # Asegurar Consumidor Final y turno vigente
+        r_cf = client.get("/api/clientes/consumidor-final", headers=headers)
+        id_cf = r_cf.json()["data"][0]["id_cliente"]
+
+        r_turno = client.get("/api/caja/turnos/vigente", headers=headers)
+        if r_turno.status_code != 200:
+            r_turno = client.post(
+                "/api/caja/turnos/abrir",
+                headers=headers,
+                json={"terminal_pos": "POS-01", "base_inicial": "50.00"},
+            )
+        turno_antes = r_turno.json()["data"][0]
+        id_turno = turno_antes["id_turno"]
+        saldo_antes = Decimal(str(turno_antes["saldo_esperado"]))
+
+        # Crear una venta de prueba de $23.00 directamente en BD (aislando productos de Persona 2)
+        db = SessionLocal()
+        try:
+            venta = Venta(
+                id_turno=id_turno,
+                id_cliente=id_cf,
+                num_ticket="001-001-000009999",
+                subtotal=Decimal("20.00"),
+                descuento=Decimal("0.00"),
+                iva_total=Decimal("3.00"),
+                total=Decimal("23.00"),
+            )
+            db.add(venta)
+            db.commit()
+            db.refresh(venta)
+            id_venta = venta.id_venta
+        finally:
+            db.close()
+
+        # Rechazar tarjeta con referencia inválida (< 6 dígitos)
+        r_bad_ref = client.post(
+            "/api/pagos/registrar",
+            headers=headers,
+            json={
+                "id_venta": id_venta,
+                "pagos": [{"medio_pago": "TARJETA", "monto": "23.00", "referencia": "123"}],
+            },
+        )
+        assert r_bad_ref.status_code == 400
+
+        # Registrar pago mixto: $10.00 TARJETA + $15.00 EFECTIVO (Total $25.00 -> vuelto $2.00, efectivo neto $13.00)
+        r_pago = client.post(
+            "/api/pagos/registrar",
+            headers=headers,
+            json={
+                "id_venta": id_venta,
+                "pagos": [
+                    {"medio_pago": "TARJETA", "monto": "10.00", "referencia": "123456"},
+                    {"medio_pago": "EFECTIVO", "monto": "15.00"},
+                ],
+            },
+        )
+        assert r_pago.status_code == 201
+        resumen = r_pago.json()["data"][0]
+        assert Decimal(str(resumen["vuelto"])) == Decimal("2.00")
+        assert Decimal(str(resumen["efectivo_neto_caja"])) == Decimal("13.00")
+
+        # Verificar que saldo_esperado subió exactamente +13.00 (solo efectivo neto, no los $10 de tarjeta)
+        r_turno_despues = client.get("/api/caja/turnos/vigente", headers=headers)
+        saldo_despues = Decimal(str(r_turno_despues.json()["data"][0]["saldo_esperado"]))
+        assert saldo_despues == saldo_antes + Decimal("13.00")
+
+        # Verificar PagoPortAdapter con tabla poblada y consumo en comprobante
+        db = SessionLocal()
+        try:
+            pagos_adapter = PagoPortAdapter(db).obtener_pagos_de_venta(id_venta)
+            assert len(pagos_adapter) == 2
+        finally:
+            db.close()
