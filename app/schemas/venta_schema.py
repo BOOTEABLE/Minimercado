@@ -44,5 +44,6 @@ class VentaResponse(BaseModel):
 
 class ConfirmarVentaRequest(BaseModel):
     id_cliente: int | None = None
+    identificacion_cliente: str | None = None
     lineas: list[LineaCarritoRequest] = Field(min_length=1)
     descuento_total: DescuentoRequest | None = None

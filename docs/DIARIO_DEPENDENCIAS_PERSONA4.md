@@ -80,3 +80,11 @@
 - `python -m pytest tests/test_persona4.py -q`: 10 passed.
 - OpenAPI publica rutas de ventas y clientes.
 - Issues #16–#20 permanecen abiertos para revisión/aceptación.
+
+## 4.ª rodada — Observaciones nuevas de Persona 5
+
+- Se hizo fetch y apareció el commit `8f0a29c` en `origin/feature/persona5-caja-clientes-reportes`, con `app/services/adapters.py` (nombre distinto a `persona5_adapters.py` mencionado en el mensaje).
+- Se cherry-pick integró ese commit en Persona 4. Los providers de `venta_controller.py` ahora crean los tres adapters con la sesión de FastAPI.
+- Se corrigió el controller de promociones para delegar crear en `PromocionService`/`PromocionRepository`.
+- Se eliminó `global db_session`: `FakeInventario(db)` usa la sesión recibida.
+- Validación: suite completa 18 passed; suite Persona 4 aislada 11 passed. OpenAPI confirma las rutas POS/promociones.

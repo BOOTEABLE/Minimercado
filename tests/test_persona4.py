@@ -13,6 +13,8 @@ from app.exceptions.app_exceptions import ResourceNotFoundException
 from app.schemas.venta_schema import ConfirmarVentaRequest
 from app.models.usuario import Usuario
 from app.models.promocion import Promocion
+from app.services.promocion_service import PromocionService
+from app.schemas.promocion_schema import PromocionRequest
 from app.models.venta import Venta
 from app.models.detalle_venta import DetalleVenta
 from app.models.caja_turno import CajaTurno
@@ -58,11 +60,12 @@ class FakeCaja:
 
 
 class FakeInventario:
-    def __init__(self, falla=False):
+    def __init__(self, db=None, falla=False):
+        self.db = db
         self.falla = falla
 
     def obtener_producto(self, id_producto):
-        return db_session.get(ProductoFixture, id_producto)
+        return self.db.get(ProductoFixture, id_producto)
 
     def buscar_producto(self, **kwargs):
         return [
@@ -131,10 +134,24 @@ def test_anular_item_en_proceso_registra_auditoria(db):
     assert db.scalar(select(AuditoriaLog)).accion == "ANULAR_ITEM_CARRITO"
 
 
+def test_crear_promocion_pasa_por_service_y_repository(db):
+    request = PromocionRequest(
+        nombre="Descuento día",
+        tipo="porcentaje",
+        valor=Decimal("10"),
+        alcance="producto",
+        id_producto=1,
+        fecha_inicio=date.today(),
+        fecha_fin=date.today(),
+        activa=True,
+    )
+    promo = PromocionService(db).crear(request, 9)
+    assert promo.id_promocion is not None
+    assert db.scalar(select(AuditoriaLog).where(AuditoriaLog.accion == "CREAR_PROMOCION")) is not None
+
+
 def test_confirmacion_revierte_venta_secuencial_y_stock_si_falla(db):
-    global db_session
-    db_session = db
-    inventory = FakeInventario(falla=True)
+    inventory = FakeInventario(db, falla=True)
     service = VentasService(db, inventory, FakeCaja())
     with pytest.raises(RuntimeError):
         service.confirmar_venta(9, [{"id_producto": 1, "cantidad": 2, "precio_unit": Decimal("10.00"), "tarifa_iva": Decimal("15.00")}], 1)
@@ -144,9 +161,7 @@ def test_confirmacion_revierte_venta_secuencial_y_stock_si_falla(db):
 
 
 def test_confirmacion_completa_secuencial_y_detalles(db):
-    global db_session
-    db_session = db
-    service = VentasService(db, FakeInventario(), FakeCaja())
+    service = VentasService(db, FakeInventario(db), FakeCaja())
     venta = service.confirmar_venta(9, [{"id_producto": 1, "cantidad": 2, "precio_unit": Decimal("10.00"), "tarifa_iva": Decimal("15.00")}], 1)
     assert venta.num_ticket == "001-001-000000001"
     assert venta.total == Decimal("23.00")
@@ -175,11 +190,9 @@ def test_obtener_por_id_venta_inexistente_lanza_not_found(db):
 
 
 def test_confirmar_sin_id_cliente_usa_consumidor_final_y_turno_persona5(db):
-    global db_session
-    db_session = db
     request = ConfirmarVentaRequest(
         lineas=[{"id_producto": 1, "cantidad": 1, "precio_unit": "10.00", "tarifa_iva": "15.00"}]
     )
-    venta = VentaService(db, inventario=FakeInventario()).confirmar_venta(9, request)
+    venta = VentaService(db, inventario=FakeInventario(db)).confirmar_venta(9, request)
     assert venta.id_turno == 7
     assert venta.id_cliente == 1
