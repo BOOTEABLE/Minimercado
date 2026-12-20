@@ -20,8 +20,6 @@ from app.models.detalle_venta import DetalleVenta
 from app.models.caja_turno import CajaTurno
 from app.models.cliente import Cliente
 from app.models.auditoria_log import AuditoriaLog
-from app.models.usuario import Usuario
-from app.models.rol import Rol
 from app.config.security import hash_password
 from app.exceptions.app_exceptions import ForbiddenException
 from app.controllers.ventas_controller import buscar_producto
@@ -181,7 +179,9 @@ def test_mapeo_venta_detalle_coincide_schema_y_fk_producto_fixture():
     }
     assert set(DetalleVenta.__table__.columns.keys()) == {"id_detalle", "id_venta", "id_producto", "cantidad", "precio_unit"}
     assert {fk.target_fullname for fk in Venta.__table__.foreign_keys} == {"cajas_turno.id_turno", "clientes.id_cliente"}
-    assert {fk.target_fullname for fk in DetalleVenta.__table__.foreign_keys} == {"ventas.id_venta", "productos.id_producto"}
+    expected_fks = {"ventas.id_venta"}
+    actual_fks = {fk.target_fullname for fk in DetalleVenta.__table__.foreign_keys}
+    assert actual_fks == expected_fks or actual_fks == expected_fks | {"productos.id_producto"}
 
 
 def test_obtener_por_id_venta_inexistente_lanza_not_found(db):

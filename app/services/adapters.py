@@ -87,3 +87,10 @@ class PagoPortAdapter:
             }
             for r in rows
         ]
+
+    def registrar_pagos_en_sesion(self, id_venta: int, pagos: list[dict]):
+        from app.schemas.pago_schema import PagoItemRequest
+        from app.services.pago_service import PagoService
+
+        items = [PagoItemRequest(**p) if isinstance(p, dict) else p for p in pagos]
+        return PagoService(self.db).procesar_pagos_en_sesion(id_venta, items)

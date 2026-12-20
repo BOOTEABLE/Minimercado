@@ -14,6 +14,8 @@ from app.controllers import (
     rol_controller,
     usuario_controller,
     caja_controller,
+    pago_controller,
+    reporte_controller,
 )
 from app.controllers import promociones_controller, venta_controller
 from app.exceptions.app_exceptions import AppException
@@ -27,7 +29,7 @@ from app.models import (  # noqa: F401
     rol,
     usuario,
     venta,
-    # pago,      # COMENTADO TEMPORALMENTE: Evita NoReferencedTableError hasta que exista el modelo Venta (tabla 'ventas')
+     pago,      # COMENTADO TEMPORALMENTE: Evita NoReferencedTableError hasta que exista el modelo Venta (tabla 'ventas')
 )
 from app.response.error_rest import ErrorRest
 from app.response.response_rest import ResponseRest
@@ -96,3 +98,5 @@ app.include_router(venta_controller.router)
 app.include_router(promociones_controller.router)
 app.include_router(cliente_controller.router)
 app.include_router(caja_controller.router)
+app.include_router(pago_controller.router)
+app.include_router(reporte_controller.router)
