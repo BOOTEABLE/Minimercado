@@ -10,6 +10,7 @@ from app.controllers import (
     auditoria_controller,
     auth_controller,
     caja_controller,
+    categoria_controller,
     cliente_controller,
     configuracion_controller,
     orden_compra_controller,
@@ -107,6 +108,9 @@ app.include_router(usuario_controller.router)
 app.include_router(auth_controller.router)
 app.include_router(auditoria_controller.router)
 app.include_router(configuracion_controller.router)
+
+# Persona 2 — Catálogo, Inventario y Kardex
+app.include_router(categoria_controller.router)
 
 # Persona 3 — Proveedores y Órdenes de Compra / Recepción
 app.include_router(proveedor_controller.router)
