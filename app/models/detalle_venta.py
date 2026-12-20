@@ -12,9 +12,8 @@ class DetalleVenta(Base):
 
     id_detalle: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     id_venta: Mapped[int] = mapped_column(ForeignKey("ventas.id_venta"), nullable=False)
-    # Persona 2 aún no ha integrado el modelo Producto en esta rama.
-    # Se conserva la FK real; tests/test_persona4.py registra un stub de productos.
-    id_producto: Mapped[int] = mapped_column(ForeignKey("productos.id_producto"), nullable=False)
+    # PENDIENTE Persona 2: restaurar ForeignKey("productos.id_producto") cuando exista el modelo Producto.
+    id_producto: Mapped[int] = mapped_column(Integer, nullable=False)
     cantidad: Mapped[int] = mapped_column(Integer, nullable=False)
     precio_unit: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
 
