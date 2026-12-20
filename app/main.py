@@ -11,11 +11,21 @@ from app.controllers import (
     auth_controller,
     configuracion_controller,
     proveedor_controller,
+    proveedor_producto_controller,
     rol_controller,
     usuario_controller,
 )
 from app.exceptions.app_exceptions import AppException
-from app.models import auditoria_log, configuracion_general, proveedor, rol, usuario  # noqa: F401
+from app.models import (  # noqa: F401
+    auditoria_log,
+    categoria,
+    configuracion_general,
+    producto,
+    proveedor,
+    proveedor_producto,
+    rol,
+    usuario,
+)
 from app.response.error_rest import ErrorRest
 from app.response.response_rest import ResponseRest
 
@@ -80,3 +90,4 @@ app.include_router(auth_controller.router)
 app.include_router(auditoria_controller.router)
 app.include_router(configuracion_controller.router)
 app.include_router(proveedor_controller.router)
+app.include_router(proveedor_producto_controller.router)
