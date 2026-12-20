@@ -141,11 +141,16 @@ class VentasService:
             raise ForbiddenException("Descuento superior al 15% requiere credenciales válidas de Administrador", "autorizacion")
         return usuario.id_usuario
 
-    def confirmar_venta(self, id_usuario: int, lineas: list[dict], id_cliente: int | None = None, descuento_total: dict | None = None) -> Venta:
+    def confirmar_venta(self, id_usuario: int, lineas: list[dict], id_cliente: int | None = None, descuento_total: dict | None = None, cliente_data=None) -> Venta:
         if not self.inventario:
             raise BusinessException("Adaptador de inventario de Persona 2 no integrado", "inventario")
-        clientes = ClienteService(self.db)
-        cliente = clientes.obtener(id_cliente) if id_cliente is not None else clientes.obtener_o_crear_consumidor_final()
+        if cliente_data is not None:
+            cliente = cliente_data
+        elif self.cliente is not None:
+            cliente = self.cliente.obtener_por_id(id_cliente) if id_cliente is not None else self.cliente.obtener_o_consumidor_final(None)
+        else:
+            clientes = ClienteService(self.db)
+            cliente = clientes.obtener(id_cliente) if id_cliente is not None else clientes.obtener_o_crear_consumidor_final()
         try:
             if self.caja is not None:
                 turno = self.caja.obtener_turno_abierto(id_usuario)

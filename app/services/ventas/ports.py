@@ -14,6 +14,7 @@ class CajaPort(Protocol):
 
 class ClientePort(Protocol):
     def obtener_o_consumidor_final(self, identificacion: str | None) -> Any: ...
+    def obtener_por_id(self, id_cliente: int) -> Any: ...
 
 
 class PagoPort(Protocol):

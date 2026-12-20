@@ -6,8 +6,8 @@ from app.config.security import CurrentUser, get_current_user
 from app.exceptions.app_exceptions import BusinessException
 from app.response.response_rest import ResponseRest
 from app.schemas.venta_schema import BuscarProductoResponse, ConfirmarVentaRequest, VentaResponse
-from app.services.venta_service import VentaService
-from app.services.ventas.ports import InventarioPort, PagoPort
+from app.services.adapters import CajaPortAdapter, ClientePortAdapter, PagoPortAdapter
+from app.services.ventas.ports import CajaPort, ClientePort, InventarioPort, PagoPort
 from app.services.ventas.ventas_service import VentasService
 
 router = APIRouter(prefix="/api/ventas", tags=["Ventas POS"])
@@ -17,8 +17,16 @@ def get_inventario_port() -> InventarioPort:
     raise BusinessException("Adaptador de inventario de Persona 2 no integrado", "inventario")
 
 
-def get_pago_port() -> PagoPort:
-    raise BusinessException("Adaptador de pagos de Persona 5 aún no integrado", "pagos")
+def get_pago_port(db: Session = Depends(get_db)) -> PagoPort:
+    return PagoPortAdapter(db)
+
+
+def get_caja_port(db: Session = Depends(get_db)) -> CajaPort:
+    return CajaPortAdapter(db)
+
+
+def get_cliente_port(db: Session = Depends(get_db)) -> ClientePort:
+    return ClientePortAdapter(db)
 
 
 @router.get("/productos/buscar", response_model=ResponseRest[BuscarProductoResponse])
@@ -61,9 +69,24 @@ def confirmar_venta(
     request: ConfirmarVentaRequest,
     db: Session = Depends(get_db),
     inventario: InventarioPort = Depends(get_inventario_port),
+    caja: CajaPort = Depends(get_caja_port),
+    cliente_port: ClientePort = Depends(get_cliente_port),
     current_user: CurrentUser = Depends(get_current_user),
 ):
-    venta = VentaService(db, inventario=inventario).confirmar_venta(current_user.id_usuario, request)
+    if request.identificacion_cliente:
+        cliente = cliente_port.obtener_o_consumidor_final(request.identificacion_cliente)
+    elif request.id_cliente is not None:
+        cliente = cliente_port.obtener_por_id(request.id_cliente)
+    else:
+        cliente = cliente_port.obtener_o_consumidor_final(None)
+
+    venta = VentasService(db, inventario=inventario, caja=caja, cliente=cliente_port).confirmar_venta(
+        current_user.id_usuario,
+        [linea.model_dump() for linea in request.lineas],
+        cliente.id_cliente,
+        request.descuento_total.model_dump() if request.descuento_total else None,
+        cliente,
+    )
     return ResponseRest.ok(VentaResponse.model_validate(venta))
 
 

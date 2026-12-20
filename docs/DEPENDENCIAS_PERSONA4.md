@@ -43,3 +43,12 @@ La confirmación transaccional y sus pruebas usan un fake de inventario con una 
 - La rama de Persona 5 aún no contiene modelo `Pago`; el router de comprobante conserva el provider `PagoPort` pendiente para cuando exista `PagoService`.
 - Issues de Persona 4 #16–#20 siguen abiertos en GitHub. No se cerraron para permitir que el equipo revise y acepte la integración. La consulta no devolvió #21–#25.
 - Suite tras integrar Persona 5 y alinear modelos: `python -m pytest -q` → 17 passed; `python -m pytest tests/test_persona4.py -q` → 10 passed.
+
+## Actualización — adaptadores y revisión Persona 5
+
+- Se integró el commit remoto `8f0a29c`, que añade `app/services/adapters.py`. El archivo real se llama `adapters.py` (no `persona5_adapters.py`, como aparece en el mensaje de revisión).
+- `venta_controller.py` crea `CajaPortAdapter`, `ClientePortAdapter` y `PagoPortAdapter` mediante dependencias FastAPI con `get_db`. La confirmación acepta `id_cliente`, `identificacion_cliente` o consumidor final; el adaptador valida/resuelve el cliente antes de llamar al servicio de venta.
+- `PagoPortAdapter` consulta `pagos` si la tabla está presente y devuelve lista vacía si Persona 5 aún no la ha creado. El endpoint de comprobante ya está conectado al adapter.
+- `PromocionesController` delega la creación a `PromocionService` y `PromocionRepository`; el controller no hace `db.add()` ni `db.commit()`.
+- `FakeInventario` recibe `db` en su constructor y no usa variable global, por lo que las pruebas son independientes del orden.
+- Validación actual: `python -m pytest -q` → 18 passed; `python -m pytest tests/test_persona4.py -q` → 11 passed.
