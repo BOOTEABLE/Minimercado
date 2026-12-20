@@ -61,6 +61,28 @@ minimercado-backend/
 
 ---
 
+## Servicios Implementados — Persona 3
+
+| RF / RNF | Endpoint | Método | Descripción |
+| :--- | :--- | :---: | :--- |
+| **RF-02.01, RF-02.02** | `/api/proveedores` | `GET`, `POST` | Listar y registrar proveedores (valida RUC ecuatoriano de 13 dígitos y unicidad) |
+| **RF-02.02, RF-02.03** | `/api/proveedores/{id_proveedor}` | `GET`, `PUT`, `DELETE` | Consultar, actualizar e inactivar lógicamente un proveedor |
+| **RF-02.03** | `/api/proveedores/{id_proveedor}/estado` | `PATCH` | Activar / inactivar lógicamente un proveedor |
+| **RF-02.04** | `/api/proveedores/{id_proveedor}/productos` | `GET`, `POST` | Listar y asociar productos a un proveedor con costo de referencia y plazo de entrega |
+| **RF-02.04, RF-02.08** | `/api/proveedores/{id_proveedor}/productos/{id_producto}` | `PUT` | Actualizar costo de referencia y plazo de entrega registrando evolución histórica |
+| **RF-02.08** | `/api/proveedores/{id_proveedor}/productos/{id_producto}/historial-costos` | `GET` | Consultar evolución histórica de costos unitarios por proveedor y producto |
+| **RF-02.08** | `/api/proveedores/productos/{id_producto}/historial-costos` | `GET` | Comparar evolución histórica de costos de un producto entre proveedores |
+| **RF-02.05, RF-02.07** | `/api/ordenes-compra` | `GET`, `POST` | Listar historial filtrable y crear orden de compra con secuencial y cálculo de subtotal, IVA (15%/0%) y total |
+| **RF-02.07** | `/api/ordenes-compra/proveedor/{id_proveedor}` | `GET` | Consultar historial cronológico de órdenes de compra por proveedor |
+| **RF-02.05** | `/api/ordenes-compra/{id_orden}` | `GET` | Obtener detalle completo de una orden de compra por ID |
+| **RF-02.06** | `/api/ordenes-compra/{id_orden}/estado` | `PATCH` | Cambiar estado de orden validando máquina de estados (`Pendiente`, `Enviada`, `Recibida parcialmente`, `Recibida totalmente`, `Anulada`) |
+| **RF-03.07, RF-03.08** | `/api/recepciones-compra` | `GET`, `POST` | Listar y registrar recepciones parciales/totales con lote, factura, caducidad, discrepancias e incremento de stock/Kardex |
+| **RF-03.07** | `/api/recepciones-compra/orden/{id_orden}` | `GET` | Listar recepciones asociadas a una orden de compra |
+| **RF-03.08** | `/api/recepciones-compra/kardex/{id_producto}` | `GET` | Consultar movimientos Kardex registrados para un producto |
+| **RF-03.07** | `/api/recepciones-compra/{id_recepcion}` | `GET` | Obtener detalle de una recepción de compra por ID |
+
+---
+
 ## Cómo Ejecutar el Proyecto
 
 ### 1. Crear entorno virtual e instalar dependencias
