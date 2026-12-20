@@ -161,6 +161,22 @@ CREATE TABLE IF NOT EXISTS detalle_ventas (
     precio_unit DECIMAL(10,2) NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS promociones (
+    id_promocion SERIAL PRIMARY KEY,
+    nombre       VARCHAR(120)  NOT NULL,
+    tipo         VARCHAR(20)   NOT NULL CHECK (tipo IN ('porcentaje', 'valor')),
+    valor        DECIMAL(12,2) NOT NULL CHECK (valor > 0),
+    alcance      VARCHAR(20)   NOT NULL CHECK (alcance IN ('producto', 'total')),
+    id_producto  INT,
+    fecha_inicio DATE          NOT NULL,
+    fecha_fin    DATE          NOT NULL,
+    activa       BOOLEAN       NOT NULL DEFAULT TRUE,
+    CHECK (fecha_fin >= fecha_inicio)
+);
+
+-- Las promociones activas se consideran entre fecha_inicio y fecha_fin (inclusive).
+-- Prioridad: menor id_promocion vigente compatible; no se acumulan promociones.
+
 CREATE TABLE IF NOT EXISTS pagos (
     id_pago    SERIAL PRIMARY KEY,
     id_venta   INT           NOT NULL REFERENCES ventas(id_venta),
