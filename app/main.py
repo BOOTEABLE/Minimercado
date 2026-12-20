@@ -15,6 +15,7 @@ from app.controllers import (
     configuracion_controller,
     orden_compra_controller,
     pago_controller,
+    producto_controller,
     promociones_controller,
     proveedor_controller,
     proveedor_producto_controller,
@@ -111,6 +112,7 @@ app.include_router(configuracion_controller.router)
 
 # Persona 2 — Catálogo, Inventario y Kardex
 app.include_router(categoria_controller.router)
+app.include_router(producto_controller.router)
 
 # Persona 3 — Proveedores y Órdenes de Compra / Recepción
 app.include_router(proveedor_controller.router)
