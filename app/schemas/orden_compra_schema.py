@@ -24,6 +24,22 @@ class OrdenCompraCreateRequest(BaseModel):
     )
 
 
+class OrdenCompraEstadoRequest(BaseModel):
+    estado: str = Field(
+        ...,
+        examples=["Enviada"],
+        description=(
+            "Nuevo estado permitido según máquina de estados: "
+            "Pendiente, Enviada, Recibida parcialmente, Recibida totalmente, Anulada"
+        ),
+    )
+    observacion: Optional[str] = Field(
+        default=None,
+        max_length=250,
+        examples=["Orden enviada por correo al proveedor"],
+    )
+
+
 class DetalleOrdenCompraResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

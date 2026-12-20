@@ -1,4 +1,6 @@
-from typing import Optional
+from datetime import datetime
+from typing import List, Optional
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.models.orden_compra import OrdenCompra
@@ -17,6 +19,24 @@ class OrdenCompraRepository:
 
     def find_by_secuencial(self, secuencial: str) -> Optional[OrdenCompra]:
         return self.db.query(OrdenCompra).filter(OrdenCompra.secuencial == secuencial).first()
+
+    def find_by_filters(
+        self,
+        id_proveedor: Optional[int] = None,
+        estado: Optional[str] = None,
+        desde: Optional[datetime] = None,
+        hasta: Optional[datetime] = None,
+    ) -> List[OrdenCompra]:
+        query = self.db.query(OrdenCompra)
+        if id_proveedor is not None:
+            query = query.filter(OrdenCompra.id_proveedor == id_proveedor)
+        if estado:
+            query = query.filter(func.lower(OrdenCompra.estado) == estado.strip().lower())
+        if desde is not None:
+            query = query.filter(OrdenCompra.fecha_emision >= desde)
+        if hasta is not None:
+            query = query.filter(OrdenCompra.fecha_emision <= hasta)
+        return query.order_by(OrdenCompra.fecha_emision.desc(), OrdenCompra.id_orden.desc()).all()
 
     def find_producto_by_id(self, id_producto: int) -> Optional[Producto]:
         return self.db.query(Producto).filter(Producto.id_producto == id_producto).first()

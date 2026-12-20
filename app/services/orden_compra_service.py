@@ -6,7 +6,12 @@ from sqlalchemy.orm import Session
 from app.exceptions.app_exceptions import BusinessException, ResourceNotFoundException
 from app.models.orden_compra import (
     DetalleOrdenCompra,
+    ESTADO_OC_ANULADA,
+    ESTADO_OC_ENVIADA,
     ESTADO_OC_PENDIENTE,
+    ESTADO_OC_RECIBIDA_PARCIAL,
+    ESTADO_OC_RECIBIDA_TOTAL,
+    ESTADOS_ORDEN_COMPRA,
     OrdenCompra,
 )
 from app.models.proveedor_producto import HistorialCostoProveedor
@@ -15,10 +20,21 @@ from app.repositories.proveedor_repository import ProveedorRepository
 from app.schemas.orden_compra_schema import (
     DetalleOrdenCompraResponse,
     OrdenCompraCreateRequest,
+    OrdenCompraEstadoRequest,
     OrdenCompraResponse,
 )
 from app.services.auditoria_service import AuditoriaService
 from app.services.configuracion_service import ConfiguracionService
+
+MAPA_ESTADOS_OC = {e.lower(): e for e in ESTADOS_ORDEN_COMPRA}
+
+TRANSICIONES_VALIDAS = {
+    ESTADO_OC_PENDIENTE: {ESTADO_OC_ENVIADA, ESTADO_OC_ANULADA},
+    ESTADO_OC_ENVIADA: {ESTADO_OC_RECIBIDA_PARCIAL, ESTADO_OC_RECIBIDA_TOTAL, ESTADO_OC_ANULADA},
+    ESTADO_OC_RECIBIDA_PARCIAL: {ESTADO_OC_RECIBIDA_PARCIAL, ESTADO_OC_RECIBIDA_TOTAL},
+    ESTADO_OC_RECIBIDA_TOTAL: set(),
+    ESTADO_OC_ANULADA: set(),
+}
 
 
 def _q2(valor: Decimal) -> Decimal:
@@ -100,6 +116,77 @@ class OrdenCompraService:
         if not orden:
             raise ResourceNotFoundException(f"No existe una orden de compra con ID {id_orden}", "id_orden")
         return self._construir_respuesta(orden)
+
+    @staticmethod
+    def _normalizar_estado(estado: str) -> str:
+        clave = (estado or "").strip().lower()
+        canonico = MAPA_ESTADOS_OC.get(clave)
+        if not canonico:
+            raise BusinessException(
+                f"Estado no válido: '{estado}'. Estados permitidos: {', '.join(ESTADOS_ORDEN_COMPRA)}",
+                "estado",
+            )
+        return canonico
+
+    def listar(
+        self,
+        id_proveedor: Optional[int] = None,
+        estado: Optional[str] = None,
+        desde: Optional[datetime] = None,
+        hasta: Optional[datetime] = None,
+    ) -> List[OrdenCompraResponse]:
+        if id_proveedor is not None and not self.proveedor_repo.find_by_id(id_proveedor):
+            raise ResourceNotFoundException(
+                f"No existe un proveedor con ID {id_proveedor}",
+                "id_proveedor",
+            )
+        estado_canonico = self._normalizar_estado(estado) if estado else None
+        if desde and hasta and desde > hasta:
+            raise BusinessException("La fecha 'desde' no puede ser posterior a la fecha 'hasta'", "desde")
+        ordenes = self.repository.find_by_filters(
+            id_proveedor=id_proveedor,
+            estado=estado_canonico,
+            desde=desde,
+            hasta=hasta,
+        )
+        return [self._construir_respuesta(o) for o in ordenes]
+
+    def cambiar_estado(
+        self,
+        id_orden: int,
+        request: OrdenCompraEstadoRequest,
+        id_usuario_actor: int,
+    ) -> OrdenCompraResponse:
+        orden = self.repository.find_by_id(id_orden)
+        if not orden:
+            raise ResourceNotFoundException(f"No existe una orden de compra con ID {id_orden}", "id_orden")
+
+        estado_actual = orden.estado
+        nuevo_estado = self._normalizar_estado(request.estado)
+        permitidos = TRANSICIONES_VALIDAS.get(estado_actual, set())
+
+        if nuevo_estado not in permitidos:
+            raise BusinessException(
+                f"Transición de estado no permitida: '{estado_actual}' -> '{nuevo_estado}'",
+                "estado",
+            )
+
+        orden.estado = nuevo_estado
+        actualizada = self.repository.save(orden)
+
+        detalle_audit = (
+            f"Orden {actualizada.secuencial}: estado '{estado_actual}' -> '{nuevo_estado}'"
+        )
+        if request.observacion:
+            detalle_audit += f" | Observación: {request.observacion.strip()}"
+
+        self.auditoria.registrar_evento(
+            id_usuario_actor,
+            "COMPRAS",
+            "CAMBIAR_ESTADO_ORDEN_COMPRA",
+            detalle_audit,
+        )
+        return self._construir_respuesta(actualizada)
 
     def crear(self, request: OrdenCompraCreateRequest, id_usuario_actor: int) -> OrdenCompraResponse:
         proveedor = self.proveedor_repo.find_by_id(request.id_proveedor)

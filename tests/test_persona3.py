@@ -325,3 +325,163 @@ def test_tarea13_creacion_ordenes_compra_secuencial_iva():
         r_aud = client.get("/api/auditoria", params={"modulo": "COMPRAS"}, headers=headers)
         assert r_aud.status_code == 200
         assert len(r_aud.json()["data"]) >= 2
+
+
+def test_tarea14_maquina_estados_e_historial_ordenes():
+    with TestClient(app) as client:
+        headers = _login_admin(client)
+        id_prod = _seed_producto("SKU-AZUCAR-01", "Azúcar Morena 1kg", iva_tarifa="0.00", stock_actual=12)
+
+        r = client.post(
+            "/api/proveedores",
+            headers=headers,
+            json={
+                "ruc": "0992341578001",
+                "razon_social": "Ingenios del Litoral S.A.",
+                "condicion_pago": "Crédito 15 días",
+            },
+        )
+        # Si 0992341578001 no pasa módulo 11, usar un RUC ya validado de persona natural distinto
+        if r.status_code != 201:
+            r = client.post(
+                "/api/proveedores",
+                headers=headers,
+                json={
+                    "ruc": "0926687856001",
+                    "razon_social": "Ingenios del Litoral S.A.",
+                    "condicion_pago": "Crédito 15 días",
+                },
+            )
+        assert r.status_code == 201
+        id_prov = r.json()["data"][0]["id_proveedor"]
+
+        # Crear OC 1 y OC 2 en estado Pendiente
+        r1 = client.post(
+            "/api/ordenes-compra",
+            headers=headers,
+            json={
+                "id_proveedor": id_prov,
+                "detalles": [{"id_producto": id_prod, "cantidad_solicitada": 10, "precio_costo": "1.20"}],
+            },
+        )
+        assert r1.status_code == 201
+        id_oc1 = r1.json()["data"][0]["id_orden"]
+
+        r2 = client.post(
+            "/api/ordenes-compra",
+            headers=headers,
+            json={
+                "id_proveedor": id_prov,
+                "detalles": [{"id_producto": id_prod, "cantidad_solicitada": 5, "precio_costo": "1.20"}],
+            },
+        )
+        assert r2.status_code == 201
+        id_oc2 = r2.json()["data"][0]["id_orden"]
+
+        # Rechazar transición inválida: Pendiente -> Recibida totalmente
+        r = client.patch(
+            f"/api/ordenes-compra/{id_oc1}/estado",
+            headers=headers,
+            json={"estado": "Recibida totalmente"},
+        )
+        assert r.status_code == 400
+        assert r.json()["errors"][0]["campo"] == "estado"
+
+        # Rechazar estado inexistente
+        r = client.patch(
+            f"/api/ordenes-compra/{id_oc1}/estado",
+            headers=headers,
+            json={"estado": "Desconocido"},
+        )
+        assert r.status_code == 400
+
+        # Flujo válido OC1: Pendiente -> Enviada -> Recibida parcialmente -> Recibida totalmente
+        r = client.patch(
+            f"/api/ordenes-compra/{id_oc1}/estado",
+            headers=headers,
+            json={"estado": "Enviada", "observacion": "Enviada al correo de ventas"},
+        )
+        assert r.status_code == 200
+        assert r.json()["data"][0]["estado"] == "Enviada"
+
+        r = client.patch(
+            f"/api/ordenes-compra/{id_oc1}/estado",
+            headers=headers,
+            json={"estado": "Recibida parcialmente"},
+        )
+        assert r.status_code == 200
+        assert r.json()["data"][0]["estado"] == "Recibida parcialmente"
+
+        # Rechazar anulación una vez recibida parcialmente
+        r = client.patch(
+            f"/api/ordenes-compra/{id_oc1}/estado",
+            headers=headers,
+            json={"estado": "Anulada"},
+        )
+        assert r.status_code == 400
+
+        r = client.patch(
+            f"/api/ordenes-compra/{id_oc1}/estado",
+            headers=headers,
+            json={"estado": "Recibida totalmente"},
+        )
+        assert r.status_code == 200
+        assert r.json()["data"][0]["estado"] == "Recibida totalmente"
+
+        # Estado final es inmutable
+        r = client.patch(
+            f"/api/ordenes-compra/{id_oc1}/estado",
+            headers=headers,
+            json={"estado": "Anulada"},
+        )
+        assert r.status_code == 400
+
+        # Flujo válido OC2: Pendiente -> Anulada (también inmutable después)
+        r = client.patch(
+            f"/api/ordenes-compra/{id_oc2}/estado",
+            headers=headers,
+            json={"estado": "Anulada", "observacion": "Proveedor sin disponibilidad"},
+        )
+        assert r.status_code == 200
+        assert r.json()["data"][0]["estado"] == "Anulada"
+
+        r = client.patch(
+            f"/api/ordenes-compra/{id_oc2}/estado",
+            headers=headers,
+            json={"estado": "Enviada"},
+        )
+        assert r.status_code == 400
+
+        # Historial filtrable por proveedor, estado y rango de fechas
+        r = client.get(f"/api/ordenes-compra/proveedor/{id_prov}", headers=headers)
+        assert r.status_code == 200
+        assert len(r.json()["data"]) == 2
+
+        r = client.get(
+            "/api/ordenes-compra",
+            params={"id_proveedor": id_prov, "estado": "Anulada"},
+            headers=headers,
+        )
+        assert r.status_code == 200
+        assert len(r.json()["data"]) == 1
+        assert r.json()["data"][0]["id_orden"] == id_oc2
+
+        r = client.get(
+            "/api/ordenes-compra",
+            params={
+                "id_proveedor": id_prov,
+                "desde": "2020-01-01T00:00:00",
+                "hasta": "2030-12-31T23:59:59",
+            },
+            headers=headers,
+        )
+        assert r.status_code == 200
+        assert len(r.json()["data"]) == 2
+
+        # Rango de fechas inválido debe devolver 400
+        r = client.get(
+            "/api/ordenes-compra",
+            params={"desde": "2030-01-01T00:00:00", "hasta": "2020-01-01T00:00:00"},
+            headers=headers,
+        )
+        assert r.status_code == 400
