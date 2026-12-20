@@ -50,7 +50,7 @@ def buscar_producto(codigo: str | None = None, sku: str | None = None, nombre: s
 def confirmar_venta(request: ConfirmarVentaRequest, db: Session = Depends(get_db), inventario: InventarioPort = Depends(get_inventario_port), caja: CajaPort = Depends(get_caja_port), cliente_port: ClientePort = Depends(get_cliente_port), current_user: CurrentUser = Depends(get_current_user)):
     cliente = cliente_port.obtener_o_consumidor_final(request.identificacion_cliente) if request.identificacion_cliente else None
     id_cliente = request.id_cliente if request.id_cliente is not None else getattr(cliente, "id_cliente", None)
-    venta = VentasService(db, inventario=inventario, caja=caja, cliente=cliente_port).confirmar_venta(current_user.id_usuario, [linea.model_dump() for linea in request.lineas], id_cliente, request.descuento_total.model_dump() if request.descuento_total else None)
+    venta = VentasService(db, inventario=inventario, caja=caja, cliente=cliente_port).confirmar_venta(current_user.id_usuario, [linea.model_dump() for linea in request.lineas], id_cliente, request.descuento_total.model_dump() if request.descuento_total else None, cliente)
     return ResponseRest.ok(VentaResponse.model_validate(venta))
 
 

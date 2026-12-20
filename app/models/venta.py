@@ -10,6 +10,8 @@ class Venta(Base):
     id_venta = Column(Integer, primary_key=True, autoincrement=True)
     id_turno = Column(Integer, nullable=False)  # FK pendiente (Persona 5)
     id_cliente = Column(Integer, nullable=False)  # FK pendiente (Persona 5)
+    cliente_identificacion = Column(String(13), nullable=True)
+    cliente_nombre = Column(String(120), nullable=True)
     id_usuario = Column(Integer, nullable=False)  # FK pendiente (Persona 1)
     id_autorizador = Column(Integer, nullable=True)  # FK pendiente (Persona 1)
     num_ticket = Column(String(25), nullable=False, unique=True)

@@ -138,7 +138,7 @@ class VentasService:
             raise ForbiddenException("Descuento superior al 15% requiere credenciales válidas de Administrador", "autorizacion")
         return usuario.id_usuario
 
-    def confirmar_venta(self, id_usuario: int, lineas: list[dict], id_cliente: int | None = None, descuento_total: dict | None = None) -> Venta:
+    def confirmar_venta(self, id_usuario: int, lineas: list[dict], id_cliente: int | None = None, descuento_total: dict | None = None, cliente_data=None) -> Venta:
         if not self.inventario or not self.caja:
             raise BusinessException("Dependencias de inventario y caja no configuradas", "dependencias")
         try:
@@ -162,7 +162,7 @@ class VentasService:
             actual = config.secuencial_venta
             ticket = f"001-001-{actual:09d}"
             config.secuencial_venta = actual + 1
-            venta = Venta(id_turno=turno.id_turno, id_cliente=id_cliente or 1, id_usuario=id_usuario, id_autorizador=id_autorizador_total, num_ticket=ticket, estado="COMPLETADA", subtotal=calculo["subtotal"], descuento=calculo["descuento"], base_iva_15=calculo["base_iva_15"], base_iva_0=calculo["base_iva_0"], iva_total=calculo["iva_total"], total=calculo["total"], fecha_hora=datetime.now())
+            venta = Venta(id_turno=turno.id_turno, id_cliente=id_cliente, cliente_identificacion=getattr(cliente_data, "identificacion", None), cliente_nombre=getattr(cliente_data, "nombres", None), id_usuario=id_usuario, id_autorizador=id_autorizador_total, num_ticket=ticket, estado="COMPLETADA", subtotal=calculo["subtotal"], descuento=calculo["descuento"], base_iva_15=calculo["base_iva_15"], base_iva_0=calculo["base_iva_0"], iva_total=calculo["iva_total"], total=calculo["total"], fecha_hora=datetime.now())
             self.db.add(venta)
             self.db.flush()
             for item in calculo["lineas"]:
@@ -186,4 +186,5 @@ class VentasService:
         lineas = self.db.scalars(select(DetalleVenta).where(DetalleVenta.id_venta == id_venta)).all()
         cajero = self.db.get(Usuario, venta.id_usuario)
         pagos_json = [p if isinstance(p, dict) else {"medio_pago": getattr(p, "medio_pago", None), "monto": str(getattr(p, "monto", ZERO)), "referencia": getattr(p, "referencia", None)} for p in (pagos or [])]
-        return {"establecimiento": {"razon_social": cfg.razon_social, "ruc": cfg.ruc, "direccion": cfg.direccion, "telefono": cfg.telefono, "encabezado": cfg.ticket_encabezado, "pie": cfg.ticket_pie_pagina}, "secuencial": venta.num_ticket, "fecha_hora": venta.fecha_hora.isoformat(), "id_cajero": venta.id_usuario, "cajero": cajero.nombres_completos if cajero else None, "cliente": {"id_cliente": venta.id_cliente, "nombre": None}, "lineas": [{"id_producto": x.id_producto, "cantidad": x.cantidad, "precio_unit": str(x.precio_unit), "descuento": str(x.descuento), "base": str(x.base_imponible), "tarifa_iva": str(x.tarifa_iva), "iva": str(x.iva)} for x in lineas], "base_iva_15": str(venta.base_iva_15), "base_iva_0": str(venta.base_iva_0), "descuento": str(venta.descuento), "iva": str(venta.iva_total), "total": str(venta.total), "pagos": pagos_json}
+        nombre_cliente = venta.cliente_nombre or ("Consumidor Final" if venta.cliente_identificacion == "9999999999" else None)
+        return {"establecimiento": {"razon_social": cfg.razon_social, "ruc": cfg.ruc, "direccion": cfg.direccion, "telefono": cfg.telefono, "encabezado": cfg.ticket_encabezado, "pie": cfg.ticket_pie_pagina}, "secuencial": venta.num_ticket, "fecha_hora": venta.fecha_hora.isoformat(), "id_cajero": venta.id_usuario, "cajero": cajero.nombres_completos if cajero else None, "cliente": {"id_cliente": venta.id_cliente, "identificacion": venta.cliente_identificacion, "nombre": nombre_cliente or "Cliente"}, "lineas": [{"id_producto": x.id_producto, "cantidad": x.cantidad, "precio_unit": str(x.precio_unit), "descuento": str(x.descuento), "base": str(x.base_imponible), "tarifa_iva": str(x.tarifa_iva), "iva": str(x.iva)} for x in lineas], "base_iva_15": str(venta.base_iva_15), "base_iva_0": str(venta.base_iva_0), "descuento": str(venta.descuento), "iva": str(venta.iva_total), "total": str(venta.total), "pagos": pagos_json}

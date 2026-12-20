@@ -145,6 +145,8 @@ CREATE TABLE IF NOT EXISTS ventas (
     id_venta       SERIAL PRIMARY KEY,
     id_turno       INT           NOT NULL, -- FK pendiente: Persona 5
     id_cliente     INT           NOT NULL, -- FK pendiente: Persona 5
+    cliente_identificacion VARCHAR(13),
+    cliente_nombre VARCHAR(120),
     id_usuario     INT           NOT NULL, -- FK pendiente: Persona 1
     id_autorizador INT,
     num_ticket     VARCHAR(25)   NOT NULL UNIQUE,
