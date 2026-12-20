@@ -9,27 +9,39 @@ from app.config.settings import settings
 from app.controllers import (
     auditoria_controller,
     auth_controller,
-    cliente_controller,  # Persona 5: Controlador de Clientes (#9)
+    caja_controller,
+    cliente_controller,
     configuracion_controller,
+    orden_compra_controller,
+    pago_controller,
+    promociones_controller,
+    proveedor_controller,
+    proveedor_producto_controller,
+    recepcion_compra_controller,
+    reporte_controller,
     rol_controller,
     usuario_controller,
-    caja_controller,
-    pago_controller,
-    reporte_controller,
+    venta_controller,
 )
-from app.controllers import promociones_controller, venta_controller
 from app.exceptions.app_exceptions import AppException
 from app.models import (  # noqa: F401
     auditoria_log,
-    caja_turno,  # Persona 5: Depende de usuarios (ya creada)
-    cliente,     # Persona 5: Tabla independiente (#9)
+    caja_turno,
+    categoria,
+    cliente,
     configuracion_general,
     detalle_venta,
+    movimiento_kardex,
+    orden_compra,
+    pago,
+    producto,
     promocion,
+    proveedor,
+    proveedor_producto,
+    recepcion_compra,
     rol,
     usuario,
     venta,
-     pago,      # COMENTADO TEMPORALMENTE: Evita NoReferencedTableError hasta que exista el modelo Venta (tabla 'ventas')
 )
 from app.response.error_rest import ErrorRest
 from app.response.response_rest import ResponseRest
@@ -89,13 +101,24 @@ def health_check():
     return ResponseRest.ok({"estado": "OK", "servicio": settings.app_name, "swagger": "/docs"})
 
 
+# Persona 1 — Seguridad, Auditoría y Parámetros
 app.include_router(rol_controller.router)
 app.include_router(usuario_controller.router)
 app.include_router(auth_controller.router)
 app.include_router(auditoria_controller.router)
 app.include_router(configuracion_controller.router)
+
+# Persona 3 — Proveedores y Órdenes de Compra / Recepción
+app.include_router(proveedor_controller.router)
+app.include_router(proveedor_producto_controller.router)
+app.include_router(orden_compra_controller.router)
+app.include_router(recepcion_compra_controller.router)
+
+# Persona 4 — Ventas POS y Promociones
 app.include_router(venta_controller.router)
 app.include_router(promociones_controller.router)
+
+# Persona 5 — Caja, Pagos, Clientes y Reportes
 app.include_router(cliente_controller.router)
 app.include_router(caja_controller.router)
 app.include_router(pago_controller.router)

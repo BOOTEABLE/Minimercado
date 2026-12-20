@@ -26,16 +26,8 @@ from app.controllers.ventas_controller import buscar_producto
 from app.config.security import CurrentUser
 
 
-class ProductoFixture(ORMBase):
-    __tablename__ = "productos"
-    id_producto = Column(Integer, primary_key=True)
-    codigo_barras = Column(String(13))
-    sku = Column(String(30))
-    nombre = Column(String(100))
-    pvp = Column(Numeric(10, 2))
-    iva_tarifa = Column(Numeric(5, 2))
-    stock_actual = Column(Integer)
-    activo = Column(Boolean)
+from app.models.categoria import Categoria
+from app.models.producto import Producto as ProductoFixture
 from app.services.ventas.ventas_service import VentasService
 
 
@@ -45,7 +37,8 @@ def db():
     ORMBase.metadata.create_all(engine)
     session = Session(engine)
     session.add(ConfiguracionGeneral(razon_social="Tienda", nombre_comercial="Tienda", ruc="1790016919001", direccion="Centro", telefono="099", iva_tarifa_general=Decimal("15.00"), iva_tarifa_cero=Decimal("0.00"), secuencial_venta=1))
-    session.add(ProductoFixture(id_producto=1, codigo_barras="123", sku="SKU1", nombre="Producto", pvp=Decimal("10.00"), iva_tarifa=Decimal("15.00"), stock_actual=5, activo=True))
+    session.add(Categoria(id_categoria=1, nombre="General", unidad_medida="Unidad", activo=True))
+    session.add(ProductoFixture(id_producto=1, id_categoria=1, codigo_barras="123", sku="SKU1", nombre="Producto", pvp=Decimal("10.00"), iva_tarifa=Decimal("15.00"), stock_actual=5, activo=True))
     session.add(CajaTurno(id_turno=7, id_usuario=9, terminal_pos="POS-1", base_inicial=Decimal("20.00"), saldo_esperado=Decimal("20.00"), estado="ABIERTA"))
     session.add(Cliente(id_cliente=1, identificacion="9999999999", nombres="CONSUMIDOR FINAL", consumidor_final=True))
     session.commit()
