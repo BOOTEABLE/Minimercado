@@ -13,6 +13,7 @@ from app.controllers import (
     categoria_controller,
     cliente_controller,
     configuracion_controller,
+    etiqueta_controller,
     inventario_controller,
     kardex_controller,
     orden_compra_controller,
@@ -35,6 +36,7 @@ from app.models import (  # noqa: F401
     cliente,
     configuracion_general,
     detalle_venta,
+    historial_precio_producto,
     movimiento_kardex,
     orden_compra,
     pago,
@@ -117,6 +119,7 @@ app.include_router(categoria_controller.router)
 app.include_router(producto_controller.router)
 app.include_router(inventario_controller.router)
 app.include_router(kardex_controller.router)
+app.include_router(etiqueta_controller.router)
 
 # Persona 3 — Proveedores y Órdenes de Compra / Recepción
 app.include_router(proveedor_controller.router)

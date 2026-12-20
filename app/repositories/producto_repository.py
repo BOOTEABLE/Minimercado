@@ -3,6 +3,8 @@ from typing import Optional
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
+from app.models.auditoria_log import AuditoriaLog
+from app.models.historial_precio_producto import HistorialPrecioProducto
 from app.models.producto import Producto
 
 
@@ -45,3 +47,21 @@ class ProductoRepository:
         self.db.commit()
         self.db.refresh(producto)
         return producto
+
+    def save_con_cambio_precio(
+        self,
+        producto: Producto,
+        historial: HistorialPrecioProducto,
+        auditoria: AuditoriaLog,
+    ) -> Producto:
+        """Persiste producto, trazabilidad de precio y auditoría en una sola transacción."""
+        try:
+            self.db.add(producto)
+            self.db.add(historial)
+            self.db.add(auditoria)
+            self.db.commit()
+            self.db.refresh(producto)
+            return producto
+        except Exception:
+            self.db.rollback()
+            raise

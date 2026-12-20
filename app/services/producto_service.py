@@ -1,9 +1,13 @@
 from typing import Optional
+from datetime import datetime
+from decimal import Decimal
 
 from sqlalchemy.orm import Session
 
 from app.exceptions.app_exceptions import BusinessException, ResourceNotFoundException
 from app.models.producto import Producto
+from app.models.auditoria_log import AuditoriaLog
+from app.models.historial_precio_producto import HistorialPrecioProducto
 from app.repositories.categoria_repository import CategoriaRepository
 from app.repositories.producto_repository import ProductoRepository
 from app.schemas.producto_schema import ProductoRequest, ProductoUpdateRequest
@@ -88,11 +92,29 @@ class ProductoService:
         self._validar_categoria_activa(request.id_categoria)
         self._validar_sku_unico(request.sku, id_producto)
         codigo = self._resolver_codigo_barras(request.codigo_barras, request.generar_codigo_interno, id_producto)
+        pvp_anterior = Decimal(str(producto.pvp))
+        iva_anterior = Decimal(str(producto.iva_tarifa))
+        cambio_precio = pvp_anterior != request.pvp or iva_anterior != request.iva_tarifa
         producto.id_categoria, producto.sku, producto.codigo_barras, producto.nombre = request.id_categoria, request.sku, codigo, request.nombre
         producto.precio_costo, producto.pvp, producto.iva_tarifa = request.precio_costo, request.pvp, request.iva_tarifa
         producto.stock_actual, producto.stock_minimo, producto.ubicacion, producto.activo = request.stock_actual, request.stock_minimo, request.ubicacion, request.activo
-        actualizado = self.repository.save(producto)
-        self.auditoria.registrar_evento(id_usuario_actor, "CATALOGO", "MODIFICAR_PRODUCTO", f"Se modificó el producto '{actualizado.nombre}' (SKU {actualizado.sku}, ID {actualizado.id_producto})")
+        detalle = f"Se modificó el producto '{producto.nombre}' (SKU {producto.sku}, ID {producto.id_producto})"
+        if cambio_precio:
+            historial = HistorialPrecioProducto(
+                id_producto=producto.id_producto, id_usuario=id_usuario_actor,
+                pvp_anterior=pvp_anterior, pvp_nuevo=request.pvp,
+                iva_tarifa_anterior=iva_anterior, iva_tarifa_nueva=request.iva_tarifa,
+                fecha_hora=datetime.now(), disponible_reimpresion=True,
+            )
+            auditoria = AuditoriaLog(
+                id_usuario=id_usuario_actor, modulo="CATALOGO", accion="CAMBIO_PRECIO_PRODUCTO",
+                detalle=f"{detalle}; PVP {pvp_anterior} -> {request.pvp}; IVA {iva_anterior}% -> {request.iva_tarifa}%",
+                fecha_hora=datetime.now(),
+            )
+            actualizado = self.repository.save_con_cambio_precio(producto, historial, auditoria)
+        else:
+            actualizado = self.repository.save(producto)
+            self.auditoria.registrar_evento(id_usuario_actor, "CATALOGO", "MODIFICAR_PRODUCTO", detalle)
         return actualizado
 
     def cambiar_estado(self, id_producto: int, activo: bool, id_usuario_actor: Optional[int]) -> Producto:
