@@ -15,6 +15,7 @@ from app.controllers import (
     usuario_controller,
     caja_controller,
     pago_controller,
+    reporte_controller,
 )
 from app.controllers import promociones_controller, venta_controller
 from app.exceptions.app_exceptions import AppException
@@ -98,3 +99,4 @@ app.include_router(promociones_controller.router)
 app.include_router(cliente_controller.router)
 app.include_router(caja_controller.router)
 app.include_router(pago_controller.router)
+app.include_router(reporte_controller.router)

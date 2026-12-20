@@ -260,3 +260,92 @@ def test_arqueo_ciego_y_cierre_definitivo_irreversible():
         cerrado_2 = r_cierre_denom.json()["data"][0]
         assert cerrado_2["tipo_resultado"] == "CUADRADO"
         assert Decimal(str(cerrado_2["diferencia"])) == Decimal("0.00")
+
+def test_reportes_ranking_sin_consumidor_final_y_exportacion_pdf_xlsx():
+    with TestClient(app) as client:
+        token = _login_admin(client)
+        headers = {"Authorization": f"Bearer {token}"}
+
+        # Asegurar Consumidor Final y crear/obtener un cliente nominal real
+        r_cf = client.get("/api/clientes/consumidor-final", headers=headers)
+        id_cf = r_cf.json()["data"][0]["id_cliente"]
+
+        r_cli = client.post(
+            "/api/clientes",
+            headers=headers,
+            json={
+                "identificacion": "1710034065",
+                "nombres": "Cliente Frecuente Reporte",
+                "direccion": "Quito",
+                "telefono": "0991234567",
+                "email": "frecuente@test.com",
+            },
+        )
+        if r_cli.status_code in (200, 201):
+            id_nominal = r_cli.json()["data"][0]["id_cliente"]
+        else:
+            r_busq = client.get("/api/clientes/identificacion/1710034065", headers=headers)
+            id_nominal = r_busq.json()["data"][0]["id_cliente"]
+
+        # Asegurar un turno para asociar ventas de prueba
+        r_turno = client.get("/api/caja/turnos/vigente", headers=headers)
+        if r_turno.status_code != 200:
+            r_turno = client.post(
+                "/api/caja/turnos/abrir",
+                headers=headers,
+                json={"terminal_pos": "POS-REP", "base_inicial": "30.00"},
+            )
+        id_turno = r_turno.json()["data"][0]["id_turno"]
+
+        # Insertar una venta grande a Consumidor Final ($500) y una al cliente nominal ($46)
+        db = SessionLocal()
+        try:
+            db.add_all(
+                [
+                    Venta(
+                        id_turno=id_turno,
+                        id_cliente=id_cf,
+                        num_ticket="001-001-000088881",
+                        subtotal=Decimal("500.00"),
+                        descuento=Decimal("0.00"),
+                        iva_total=Decimal("0.00"),
+                        total=Decimal("500.00"),
+                    ),
+                    Venta(
+                        id_turno=id_turno,
+                        id_cliente=id_nominal,
+                        num_ticket="001-001-000088882",
+                        subtotal=Decimal("40.00"),
+                        descuento=Decimal("0.00"),
+                        iva_total=Decimal("6.00"),
+                        total=Decimal("46.00"),
+                    ),
+                ]
+            )
+            db.commit()
+        finally:
+            db.close()
+
+        # 1. Ranking de clientes NO debe incluir a Consumidor Final (9999999999)
+        r_rank = client.get("/api/reportes/clientes/ranking", headers=headers)
+        assert r_rank.status_code == 200
+        ranking = r_rank.json()["data"]
+        identificaciones = {item["identificacion"] for item in ranking}
+        assert "9999999999" not in identificaciones
+        assert "1710034065" in identificaciones
+
+        # 2. Reportes JSON de ventas, cierres e inventario (aislado de Persona 2)
+        assert client.get("/api/reportes/ventas", headers=headers).status_code == 200
+        assert client.get("/api/reportes/cierres", headers=headers).status_code == 200
+        assert client.get("/api/reportes/inventario", headers=headers).status_code == 200
+
+        # 3. Exportación real en PDF (%PDF) y Excel (PK)
+        r_pdf = client.get("/api/reportes/ventas/exportar?formato=pdf", headers=headers)
+        assert r_pdf.status_code == 200
+        assert r_pdf.headers["content-type"] == "application/pdf"
+        assert r_pdf.content.startswith(b"%PDF")
+
+        r_xlsx = client.get("/api/reportes/clientes/exportar?formato=xlsx", headers=headers)
+        assert r_xlsx.status_code == 200
+        assert "spreadsheetml.sheet" in r_xlsx.headers["content-type"]
+        assert r_xlsx.content.startswith(b"PK")
