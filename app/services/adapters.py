@@ -5,9 +5,61 @@ from sqlalchemy.orm import Session
 from app.exceptions.app_exceptions import BusinessException, ResourceNotFoundException
 from app.models.caja_turno import CajaTurno
 from app.models.cliente import CONSUMIDOR_FINAL_IDENTIFICACION, Cliente
+from app.models.auditoria_log import AuditoriaLog
+from app.models.movimiento_kardex import MovimientoKardex
+from app.models.producto import Producto
 from app.repositories.caja_repository import ESTADO_TURNO_ABIERTA, CajaRepository
 from app.repositories.cliente_repository import ClienteRepository
 from app.services.cliente_service import ClienteService
+
+
+class InventarioPortAdapter:
+    """Adaptador de Persona 2 para ventas POS; participa en la transacción de Venta sin commit propio."""
+
+    def __init__(self, db: Session) -> None:
+        self.db = db
+
+    def buscar_producto(self, *, codigo: str | None = None, sku: str | None = None, nombre: str | None = None) -> list[Producto]:
+        query = self.db.query(Producto).filter(Producto.activo.is_(True))
+        if codigo:
+            query = query.filter(Producto.codigo_barras == codigo.strip())
+        if sku:
+            query = query.filter(Producto.sku == sku.strip().upper())
+        if nombre:
+            query = query.filter(Producto.nombre.ilike(f"%{nombre.strip()}%"))
+        return query.order_by(Producto.nombre.asc(), Producto.id_producto.asc()).all()
+
+    def obtener_producto(self, id_producto: int) -> Producto | None:
+        return self.db.query(Producto).filter(Producto.id_producto == id_producto).first()
+
+    def descontar_stock(self, session: Session, id_producto: int, cantidad: int, id_usuario: int, motivo: str) -> None:
+        if cantidad <= 0:
+            raise BusinessException("La cantidad a descontar debe ser mayor que cero", "cantidad")
+        producto = (
+            session.query(Producto)
+            .filter(Producto.id_producto == id_producto)
+            .with_for_update()
+            .first()
+        )
+        if not producto:
+            raise ResourceNotFoundException(f"No existe un producto con ID {id_producto}", "id_producto")
+        if not producto.activo:
+            raise BusinessException("No se puede descontar stock de un producto inactivo", "id_producto")
+        saldo_anterior = int(producto.stock_actual)
+        saldo_resultante = saldo_anterior - cantidad
+        if saldo_resultante < 0:
+            raise BusinessException("Stock insuficiente para completar la venta", "stock")
+
+        producto.stock_actual = saldo_resultante
+        session.add(MovimientoKardex(
+            id_producto=producto.id_producto, id_usuario=id_usuario, tipo="SALIDA_VENTA", cantidad=cantidad,
+            saldo_anterior=saldo_anterior, saldo_resultante=saldo_resultante, motivo=motivo[:200],
+        ))
+        session.add(AuditoriaLog(
+            id_usuario=id_usuario, modulo="INVENTARIO", accion="SALIDA_VENTA_STOCK",
+            detalle=f"Producto {producto.id_producto}: {saldo_anterior} -> {saldo_resultante}; venta: {motivo}",
+        ))
+        session.flush()
 
 
 class CajaPortAdapter:
