@@ -485,3 +485,219 @@ def test_tarea14_maquina_estados_e_historial_ordenes():
             headers=headers,
         )
         assert r.status_code == 400
+
+
+def _obtener_stock_producto(id_producto: int) -> int:
+    db = SessionLocal()
+    try:
+        prod = db.query(Producto).filter(Producto.id_producto == id_producto).first()
+        assert prod is not None
+        return prod.stock_actual
+    finally:
+        db.close()
+
+
+def test_tarea15_recepcion_lotes_discrepancias_y_kardex():
+    with TestClient(app) as client:
+        headers = _login_admin(client)
+        id_prod_a = _seed_producto("SKU-YOGURT-01", "Yogurt Natural 1L", iva_tarifa="15.00", stock_actual=10)
+        id_prod_b = _seed_producto("SKU-AVENA-01", "Avena Hojuelas 500g", iva_tarifa="0.00", stock_actual=5)
+
+        r = client.post(
+            "/api/proveedores",
+            headers=headers,
+            json={
+                "ruc": "0102030405001",
+                "razon_social": "Lácteos y Cereales del Austro",
+                "condicion_pago": "Crédito 30 días",
+            },
+        )
+        if r.status_code != 201:
+            r = client.post(
+                "/api/proveedores",
+                headers=headers,
+                json={
+                    "ruc": "1104680135001",
+                    "razon_social": "Lácteos y Cereales del Austro",
+                    "condicion_pago": "Crédito 30 días",
+                },
+            )
+        assert r.status_code == 201
+        id_prov = r.json()["data"][0]["id_proveedor"]
+
+        # Crear OC: 10 yogurts + 10 avenas
+        r_oc = client.post(
+            "/api/ordenes-compra",
+            headers=headers,
+            json={
+                "id_proveedor": id_prov,
+                "detalles": [
+                    {"id_producto": id_prod_a, "cantidad_solicitada": 10, "precio_costo": "2.00"},
+                    {"id_producto": id_prod_b, "cantidad_solicitada": 10, "precio_costo": "1.00"},
+                ],
+            },
+        )
+        assert r_oc.status_code == 201
+        id_oc = r_oc.json()["data"][0]["id_orden"]
+
+        # No permitir recepción si la orden aún está en 'Pendiente'
+        r = client.post(
+            "/api/recepciones-compra",
+            headers=headers,
+            json={
+                "id_orden": id_oc,
+                "numero_factura": "001-002-000000100",
+                "detalles": [
+                    {"id_producto": id_prod_a, "lote": "LOT-Y01", "cantidad_recibida": 10},
+                ],
+            },
+        )
+        assert r.status_code == 400
+        assert r.json()["errors"][0]["campo"] == "estado"
+
+        # Pasar orden a 'Enviada'
+        r = client.patch(
+            f"/api/ordenes-compra/{id_oc}/estado",
+            headers=headers,
+            json={"estado": "Enviada"},
+        )
+        assert r.status_code == 200
+
+        # Rechazar producto que no pertenece a la orden
+        id_otro = _seed_producto("SKU-AJENO-01", "Producto Ajeno", iva_tarifa="15.00", stock_actual=1)
+        r = client.post(
+            "/api/recepciones-compra",
+            headers=headers,
+            json={
+                "id_orden": id_oc,
+                "numero_factura": "001-002-000000101",
+                "detalles": [{"id_producto": id_otro, "lote": "LOT-X", "cantidad_recibida": 1}],
+            },
+        )
+        assert r.status_code == 400
+
+        # Rechazar discrepancia inválida
+        r = client.post(
+            "/api/recepciones-compra",
+            headers=headers,
+            json={
+                "id_orden": id_oc,
+                "numero_factura": "001-002-000000101",
+                "detalles": [
+                    {
+                        "id_producto": id_prod_a,
+                        "lote": "LOT-Y01",
+                        "cantidad_recibida": 8,
+                        "tipo_discrepancia": "Robado",
+                    }
+                ],
+            },
+        )
+        assert r.status_code == 400
+
+        # 1) Recepción PARCIAL:
+        #    - Producto A: llegan 8 con 2 'Producto dañado' -> ingresan 6 al stock (10 + 6 = 16)
+        #    - Producto B: llegan 6 con discrepancia 'Faltante' (faltan 4) -> ingresan 6 al stock (5 + 6 = 11)
+        r_rec1 = client.post(
+            "/api/recepciones-compra",
+            headers=headers,
+            json={
+                "id_orden": id_oc,
+                "numero_factura": "001-002-000000101",
+                "observaciones": "Primera entrega parcial",
+                "detalles": [
+                    {
+                        "id_producto": id_prod_a,
+                        "lote": "LOT-Y01",
+                        "fecha_caducidad": "2027-02-15",
+                        "cantidad_recibida": 8,
+                        "tipo_discrepancia": "Producto dañado",
+                        "cantidad_discrepancia": 2,
+                        "observacion_discrepancia": "2 envases rotos",
+                    },
+                    {
+                        "id_producto": id_prod_b,
+                        "lote": "LOT-A01",
+                        "fecha_caducidad": "2027-12-01",
+                        "cantidad_recibida": 6,
+                        "tipo_discrepancia": "Faltante",
+                    },
+                ],
+            },
+        )
+        assert r_rec1.status_code == 201
+        rec1 = r_rec1.json()["data"][0]
+        assert rec1["estado_orden_actualizado"] == "Recibida parcialmente"
+
+        det_a = next(d for d in rec1["detalles"] if d["id_producto"] == id_prod_a)
+        det_b = next(d for d in rec1["detalles"] if d["id_producto"] == id_prod_b)
+        assert det_a["cantidad_ingresada_stock"] == 6
+        assert det_a["tipo_discrepancia"] == "Producto dañado"
+        assert det_a["cantidad_discrepancia"] == 2
+        assert det_b["cantidad_ingresada_stock"] == 6
+        assert det_b["tipo_discrepancia"] == "Faltante"
+        assert det_b["cantidad_discrepancia"] == 4
+
+        assert _obtener_stock_producto(id_prod_a) == 16
+        assert _obtener_stock_producto(id_prod_b) == 11
+
+        # 2) Segunda entrega que completa la orden (con 'Sobrante' en producto B):
+        #    - Producto A: faltaban 4, llegan 4 -> ingresan 4 (16 + 4 = 20)
+        #    - Producto B: faltaban 4, llegan 6 -> ingresan 6 (11 + 6 = 17), auto-detecta Sobrante(2)
+        r_rec2 = client.post(
+            "/api/recepciones-compra",
+            headers=headers,
+            json={
+                "id_orden": id_oc,
+                "numero_factura": "001-002-000000102",
+                "observaciones": "Entrega de reposición y saldo",
+                "detalles": [
+                    {
+                        "id_producto": id_prod_a,
+                        "lote": "LOT-Y02",
+                        "fecha_caducidad": "2027-03-01",
+                        "cantidad_recibida": 4,
+                    },
+                    {
+                        "id_producto": id_prod_b,
+                        "lote": "LOT-A02",
+                        "fecha_caducidad": "2028-01-15",
+                        "cantidad_recibida": 6,
+                    },
+                ],
+            },
+        )
+        assert r_rec2.status_code == 201
+        rec2 = r_rec2.json()["data"][0]
+        assert rec2["estado_orden_actualizado"] == "Recibida totalmente"
+        det_b2 = next(d for d in rec2["detalles"] if d["id_producto"] == id_prod_b)
+        assert det_b2["tipo_discrepancia"] == "Sobrante"
+        assert det_b2["cantidad_discrepancia"] == 2
+
+        assert _obtener_stock_producto(id_prod_a) == 20
+        assert _obtener_stock_producto(id_prod_b) == 17
+
+        # No permitir nueva recepción cuando la orden ya está 'Recibida totalmente'
+        r_extra = client.post(
+            "/api/recepciones-compra",
+            headers=headers,
+            json={
+                "id_orden": id_oc,
+                "numero_factura": "001-002-000000103",
+                "detalles": [{"id_producto": id_prod_a, "lote": "LOT-Y03", "cantidad_recibida": 1}],
+            },
+        )
+        assert r_extra.status_code == 400
+
+        # Verificar Kardex del producto A (2 movimientos ENTRADA_COMPRA: +6 -> 16, +4 -> 20)
+        r_kardex = client.get(f"/api/recepciones-compra/kardex/{id_prod_a}", headers=headers)
+        assert r_kardex.status_code == 200
+        movs = r_kardex.json()["data"]
+        assert len(movs) == 2
+        assert {m["tipo"] for m in movs} == {"ENTRADA_COMPRA"}
+        assert sorted(m["saldo_resultante"] for m in movs) == [16, 20]
+
+        # Verificar listado de recepciones por orden
+        r_list = client.get(f"/api/recepciones-compra/orden/{id_oc}", headers=headers)
+        assert r_list.status_code == 200
+        assert len(r_list.json()["data"]) == 2
