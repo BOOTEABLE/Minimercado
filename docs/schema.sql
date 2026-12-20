@@ -142,24 +142,54 @@ CREATE TABLE IF NOT EXISTS cajas_turno (
 );
 
 CREATE TABLE IF NOT EXISTS ventas (
-    id_venta   SERIAL PRIMARY KEY,
-    id_turno   INT           NOT NULL REFERENCES cajas_turno(id_turno),
-    id_cliente INT           NOT NULL REFERENCES clientes(id_cliente),
-    num_ticket VARCHAR(25)   NOT NULL UNIQUE,
-    subtotal   DECIMAL(10,2) NOT NULL,
-    descuento  DECIMAL(10,2) NOT NULL DEFAULT 0.00,
-    iva_total  DECIMAL(10,2) NOT NULL DEFAULT 0.00,
-    total      DECIMAL(10,2) NOT NULL,
-    fecha_hora TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP
+    id_venta       SERIAL PRIMARY KEY,
+    id_turno       INT           NOT NULL, -- FK pendiente: Persona 5
+    id_cliente     INT           NOT NULL, -- FK pendiente: Persona 5
+    id_usuario     INT           NOT NULL, -- FK pendiente: Persona 1
+    id_autorizador INT,
+    num_ticket     VARCHAR(25)   NOT NULL UNIQUE,
+    estado         VARCHAR(20)   NOT NULL DEFAULT 'COMPLETADA' CHECK (estado IN ('COMPLETADA', 'ANULADA')),
+    subtotal       DECIMAL(12,2) NOT NULL,
+    descuento      DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    base_iva_15    DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    base_iva_0     DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    iva_total      DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    total          DECIMAL(12,2) NOT NULL,
+    fecha_hora     TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS detalle_ventas (
-    id_detalle  SERIAL PRIMARY KEY,
-    id_venta    INT           NOT NULL REFERENCES ventas(id_venta),
-    id_producto INT           NOT NULL REFERENCES productos(id_producto),
-    cantidad    INT           NOT NULL CHECK (cantidad > 0),
-    precio_unit DECIMAL(10,2) NOT NULL
+    id_detalle     SERIAL PRIMARY KEY,
+    id_venta       INT           NOT NULL REFERENCES ventas(id_venta),
+    id_producto    INT           NOT NULL, -- FK pendiente: Persona 2
+    cantidad       INT           NOT NULL CHECK (cantidad > 0),
+    precio_unit    DECIMAL(12,2) NOT NULL,
+    tarifa_iva     DECIMAL(5,2)  NOT NULL,
+    subtotal       DECIMAL(12,2) NOT NULL,
+    descuento      DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    base_imponible DECIMAL(12,2) NOT NULL,
+    iva            DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    id_autorizador INT, -- FK pendiente: Persona 1
+    estado         VARCHAR(20)   NOT NULL DEFAULT 'ACTIVO' CHECK (estado IN ('ACTIVO', 'ANULADO'))
 );
+
+CREATE TABLE IF NOT EXISTS promociones (
+    id_promocion SERIAL PRIMARY KEY,
+    nombre       VARCHAR(120)  NOT NULL,
+    tipo         VARCHAR(20)   NOT NULL CHECK (tipo IN ('porcentaje', 'valor')),
+    valor        DECIMAL(12,2) NOT NULL CHECK (valor > 0),
+    alcance      VARCHAR(20)   NOT NULL CHECK (alcance IN ('producto', 'total')),
+    id_producto  INT,
+    fecha_inicio DATE          NOT NULL,
+    fecha_fin    DATE          NOT NULL,
+    activa       BOOLEAN       NOT NULL DEFAULT TRUE,
+    CHECK (fecha_fin >= fecha_inicio)
+);
+
+-- Decisiones Persona 4: ventas guarda estado, cajero y autorizador; cada detalle
+-- conserva precio, tarifa, descuento, base e IVA calculados para auditar el ticket.
+-- Las promociones activas se consideran entre fecha_inicio y fecha_fin (inclusive).
+-- Prioridad: menor id_promocion vigente compatible; no se acumulan promociones.
 
 CREATE TABLE IF NOT EXISTS pagos (
     id_pago    SERIAL PRIMARY KEY,

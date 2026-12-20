@@ -13,8 +13,10 @@ from app.controllers import (
     rol_controller,
     usuario_controller,
 )
+from app.controllers import promociones_controller, ventas_controller
 from app.exceptions.app_exceptions import AppException
 from app.models import auditoria_log, configuracion_general, rol, usuario  # noqa: F401
+from app.models import promocion, venta  # noqa: F401
 from app.response.error_rest import ErrorRest
 from app.response.response_rest import ResponseRest
 
@@ -78,3 +80,5 @@ app.include_router(usuario_controller.router)
 app.include_router(auth_controller.router)
 app.include_router(auditoria_controller.router)
 app.include_router(configuracion_controller.router)
+app.include_router(ventas_controller.router)
+app.include_router(promociones_controller.router)
