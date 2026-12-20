@@ -187,3 +187,76 @@ def test_pagos_mixto_vuelto_saldo_caja_y_comprobante():
             assert len(pagos_adapter) == 2
         finally:
             db.close()
+
+def test_arqueo_ciego_y_cierre_definitivo_irreversible():
+    with TestClient(app) as client:
+        token = _login_admin(client)
+        headers = {"Authorization": f"Bearer {token}"}
+
+        # Asegurar turno abierto
+        r_vig = client.get("/api/caja/turnos/vigente", headers=headers)
+        if r_vig.status_code != 200:
+            r_vig = client.post(
+                "/api/caja/turnos/abrir",
+                headers=headers,
+                json={"terminal_pos": "POS-CIEGO", "base_inicial": "50.00"},
+            )
+        turno_activo = r_vig.json()["data"][0]
+        id_turno = turno_activo["id_turno"]
+        esperado_real = Decimal(str(turno_activo["saldo_esperado"]))
+
+        # 1. Vista de arqueo ciego NO debe filtrar saldo_esperado
+        r_ciego = client.get("/api/caja/turnos/vigente/ciego", headers=headers)
+        assert r_ciego.status_code == 200
+        datos_ciegos = r_ciego.json()["data"][0]
+        assert "saldo_esperado" not in datos_ciegos
+        assert datos_ciegos["id_turno"] == id_turno
+
+        # 2. Cierre con faltante de $3.00 respecto al saldo_esperado real
+        declarado = esperado_real - Decimal("3.00")
+        r_cierre = client.post(
+            "/api/caja/turnos/cerrar",
+            headers=headers,
+            json={
+                "saldo_declarado": str(declarado),
+                "observacion": "Arqueo ciego de fin de jornada",
+            },
+        )
+        assert r_cierre.status_code == 200
+        cerrado = r_cierre.json()["data"][0]
+        assert cerrado["estado"] == "CERRADA"
+        assert Decimal(str(cerrado["diferencia"])) == Decimal("-3.00")
+        assert cerrado["tipo_resultado"] == "FALTANTE"
+        assert cerrado["num_cierre"] is not None
+
+        # 3. Irreversibilidad: intentar volver a cerrar el mismo turno por ID debe fallar (400)
+        r_recierre = client.post(
+            f"/api/caja/turnos/{id_turno}/cerrar",
+            headers=headers,
+            json={"saldo_declarado": str(esperado_real)},
+        )
+        assert r_recierre.status_code == 400
+
+        # 4. Ya no hay turno vigente abierto
+        r_sin_turno = client.get("/api/caja/turnos/vigente", headers=headers)
+        assert r_sin_turno.status_code == 400
+
+        # 5. Prueba de cierre por conteo de denominaciones (CUADRADO exacto)
+        r_nuevo = client.post(
+            "/api/caja/turnos/abrir",
+            headers=headers,
+            json={"terminal_pos": "POS-02", "base_inicial": "45.50"},
+        )
+        assert r_nuevo.status_code == 201
+        r_cierre_denom = client.post(
+            "/api/caja/turnos/cerrar",
+            headers=headers,
+            json={
+                "denominaciones": {"20.00": 2, "5.00": 1, "0.25": 2},
+                "observacion": "Conteo por billetes y monedas",
+            },
+        )
+        assert r_cierre_denom.status_code == 200
+        cerrado_2 = r_cierre_denom.json()["data"][0]
+        assert cerrado_2["tipo_resultado"] == "CUADRADO"
+        assert Decimal(str(cerrado_2["diferencia"])) == Decimal("0.00")
