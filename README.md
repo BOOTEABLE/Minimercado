@@ -10,8 +10,8 @@ Backend REST desarrollado en **Python (FastAPI + SQLAlchemy)** aplicando **Arqui
 | :--- | :--- | :--- |
 | **Ortega Constante Emily Mabel** | **Persona 1**: Arquitectura Base, Seguridad, Auditoría y Parámetros (`roles`, `usuarios`, `auditoria_logs`, `configuracion_general`) | Tareas 1 – 5 |
 | **Delgado Salgado Dilan Andres** | **Persona 2**: Catálogo, Inventario y Kardex (`categorias`, `productos`, `movimientos_kardex`) | Tareas 6 – 10 |
-| **Espinosa Huanca Marco Antonio** | **Persona 3**: Proveedores y Órdenes de Compra / Recepción (`proveedores`, `ordenes_compra`, `detalle_orden_compra`) | Tareas 11 – 15 |
-| **Coronel Quilachamin Carlos Alejandro** | **Persona 4**: Ventas POS, Promociones y Facturación (`ventas`, `detalle_ventas`) | Tareas 16 – 20 |
+| **Coronel Quilachamin Carlos Alejandro** | **Persona 3**: Proveedores y Órdenes de Compra / Recepción (`proveedores`, `ordenes_compra`, `detalle_orden_compra`) | Tareas 11 – 15 |
+| **Espinosa Huanca Marco Antonio** | **Persona 4**: Ventas POS, Promociones y Facturación (`ventas`, `detalle_ventas`) | Tareas 16 – 20 |
 | **Pilatuña Roldan Carlos Jose** | **Persona 5**: Control de Caja, Clientes y Reportes (`cajas_turno`, `pagos`, `clientes`, `ReporteService`) | Tareas 21 – 25 |
 
 ---
