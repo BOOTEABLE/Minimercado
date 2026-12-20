@@ -10,6 +10,7 @@ from app.controllers import (
     auditoria_controller,
     auth_controller,
     configuracion_controller,
+    orden_compra_controller,
     proveedor_controller,
     proveedor_producto_controller,
     rol_controller,
@@ -20,6 +21,7 @@ from app.models import (  # noqa: F401
     auditoria_log,
     categoria,
     configuracion_general,
+    orden_compra,
     producto,
     proveedor,
     proveedor_producto,
@@ -91,3 +93,4 @@ app.include_router(auditoria_controller.router)
 app.include_router(configuracion_controller.router)
 app.include_router(proveedor_controller.router)
 app.include_router(proveedor_producto_controller.router)
+app.include_router(orden_compra_controller.router)

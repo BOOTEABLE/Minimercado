@@ -242,3 +242,86 @@ def test_tarea12_asociacion_producto_proveedor_e_historial():
         r = client.get(f"/api/proveedores/productos/{id_prod}/historial-costos", headers=headers)
         assert r.status_code == 200
         assert len(r.json()["data"]) == 3
+
+
+def test_tarea13_creacion_ordenes_compra_secuencial_iva():
+    with TestClient(app) as client:
+        headers = _login_admin(client)
+        id_prod_iva15 = _seed_producto("SKU-ACEITE-01", "Aceite Vegetal 1L", iva_tarifa="15.00", stock_actual=10)
+        id_prod_iva0 = _seed_producto("SKU-LECHE-01", "Leche Entera 1L", iva_tarifa="0.00", stock_actual=15)
+
+        r = client.post(
+            "/api/proveedores",
+            headers=headers,
+            json={
+                "ruc": "0990004196001",
+                "razon_social": "Comercializadora Guayas S.A.",
+                "condicion_pago": "Crédito 30 días",
+            },
+        )
+        assert r.status_code == 201
+        id_prov = r.json()["data"][0]["id_proveedor"]
+
+        # Rechazar producto duplicado en la misma orden (no debe consumir secuencial)
+        r = client.post(
+            "/api/ordenes-compra",
+            headers=headers,
+            json={
+                "id_proveedor": id_prov,
+                "detalles": [
+                    {"id_producto": id_prod_iva15, "cantidad_solicitada": 2, "precio_costo": "2.00"},
+                    {"id_producto": id_prod_iva15, "cantidad_solicitada": 3, "precio_costo": "2.00"},
+                ],
+            },
+        )
+        assert r.status_code == 400
+
+        # Crear orden con producto IVA 15% y producto IVA 0%
+        # 10 * 2.00 = 20.00 (IVA 15% -> 3.00)
+        # 5 * 1.00 = 5.00 (IVA 0% -> 0.00)
+        # Subtotal = 25.00, IVA = 3.00, Total = 28.00
+        r = client.post(
+            "/api/ordenes-compra",
+            headers=headers,
+            json={
+                "id_proveedor": id_prov,
+                "detalles": [
+                    {"id_producto": id_prod_iva15, "cantidad_solicitada": 10, "precio_costo": "2.00"},
+                    {"id_producto": id_prod_iva0, "cantidad_solicitada": 5, "precio_costo": "1.00"},
+                ],
+            },
+        )
+        assert r.status_code == 201
+        oc = r.json()["data"][0]
+        assert oc["secuencial"] == "OC-0000001"
+        assert oc["estado"] == "Pendiente"
+        assert float(oc["subtotal_iva_general"]) == 20.00
+        assert float(oc["subtotal_iva_cero"]) == 5.00
+        assert float(oc["subtotal"]) == 25.00
+        assert float(oc["iva_total"]) == 3.00
+        assert float(oc["total"]) == 28.00
+        assert len(oc["detalles"]) == 2
+
+        # Segunda orden debe incrementar secuencial
+        r2 = client.post(
+            "/api/ordenes-compra",
+            headers=headers,
+            json={
+                "id_proveedor": id_prov,
+                "detalles": [
+                    {"id_producto": id_prod_iva15, "cantidad_solicitada": 4, "precio_costo": "2.50"},
+                ],
+            },
+        )
+        assert r2.status_code == 201
+        assert r2.json()["data"][0]["secuencial"] == "OC-0000002"
+        assert float(r2.json()["data"][0]["total"]) == 11.50
+
+        # Verificar consulta por ID y auditoría COMPRAS
+        r_get = client.get(f"/api/ordenes-compra/{oc['id_orden']}", headers=headers)
+        assert r_get.status_code == 200
+        assert r_get.json()["data"][0]["secuencial"] == "OC-0000001"
+
+        r_aud = client.get("/api/auditoria", params={"modulo": "COMPRAS"}, headers=headers)
+        assert r_aud.status_code == 200
+        assert len(r_aud.json()["data"]) >= 2
