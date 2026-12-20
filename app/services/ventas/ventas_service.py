@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -7,7 +7,10 @@ from app.exceptions.app_exceptions import BusinessException, ForbiddenException,
 from app.models.configuracion_general import ConfiguracionGeneral
 from app.models.promocion import Promocion
 from app.models.usuario import Usuario
-from app.models.venta import Venta, DetalleVenta
+from app.models.venta import Venta
+from app.models.detalle_venta import DetalleVenta
+from app.repositories.caja_repository import CajaRepository
+from app.services.cliente_service import ClienteService
 from app.repositories.promocion_repository import PromocionRepository
 from app.repositories.venta_repository import VentaRepository
 from app.services.ventas.ports import CajaPort, ClientePort, InventarioPort
@@ -138,15 +141,18 @@ class VentasService:
             raise ForbiddenException("Descuento superior al 15% requiere credenciales válidas de Administrador", "autorizacion")
         return usuario.id_usuario
 
-    def confirmar_venta(self, id_usuario: int, lineas: list[dict], id_cliente: int | None = None, descuento_total: dict | None = None, cliente_data=None) -> Venta:
-        if not self.inventario or not self.caja:
-            raise BusinessException("Dependencias de inventario y caja no configuradas", "dependencias")
+    def confirmar_venta(self, id_usuario: int, lineas: list[dict], id_cliente: int | None = None, descuento_total: dict | None = None) -> Venta:
+        if not self.inventario:
+            raise BusinessException("Adaptador de inventario de Persona 2 no integrado", "inventario")
+        clientes = ClienteService(self.db)
+        cliente = clientes.obtener(id_cliente) if id_cliente is not None else clientes.obtener_o_crear_consumidor_final()
         try:
-            turno = self.caja.obtener_turno_abierto(id_usuario)
+            if self.caja is not None:
+                turno = self.caja.obtener_turno_abierto(id_usuario)
+            else:
+                turno = CajaRepository(self.db).get_turno_abierto_by_usuario(id_usuario)
             if turno is None:
                 raise BusinessException("El usuario no tiene caja abierta", "id_turno")
-            if id_cliente is None:
-                raise BusinessException("No se pudo resolver el cliente o Consumidor Final", "id_cliente")
             for linea in lineas:
                 actual = self.inventario.obtener_producto(linea["id_producto"])
                 if actual is None or not actual.activo or actual.stock_actual < linea["cantidad"]:
@@ -156,26 +162,33 @@ class VentasService:
             config = self.db.scalar(select(ConfiguracionGeneral).order_by(ConfiguracionGeneral.id_config).with_for_update().limit(1))
             if config is None:
                 raise ResourceNotFoundException("No existe configuración general", "configuracion")
-            autorizadores = {linea["id_producto"]: self._autorizar_descuento(linea.get("descuento_regla") or linea.get("descuento")) for linea in lineas}
-            id_autorizador_total = self._autorizar_descuento(descuento_total)
+            autorizadores = set()
+            for linea in lineas:
+                autorizador = self._autorizar_descuento(linea.get("descuento_regla") or linea.get("descuento"))
+                if autorizador is not None:
+                    autorizadores.add(autorizador)
+            autorizador_total = self._autorizar_descuento(descuento_total)
+            if autorizador_total is not None:
+                autorizadores.add(autorizador_total)
             calculo = self.calcular_carrito(lineas, descuento_total)
             actual = config.secuencial_venta
             ticket = f"001-001-{actual:09d}"
             config.secuencial_venta = actual + 1
-            venta = Venta(id_turno=turno.id_turno, id_cliente=id_cliente, cliente_identificacion=getattr(cliente_data, "identificacion", None), cliente_nombre=getattr(cliente_data, "nombres", None), id_usuario=id_usuario, id_autorizador=id_autorizador_total, num_ticket=ticket, estado="COMPLETADA", subtotal=calculo["subtotal"], descuento=calculo["descuento"], base_iva_15=calculo["base_iva_15"], base_iva_0=calculo["base_iva_0"], iva_total=calculo["iva_total"], total=calculo["total"], fecha_hora=datetime.now())
-            self.db.add(venta)
-            self.db.flush()
+            venta = Venta(id_turno=turno.id_turno, id_cliente=cliente.id_cliente, num_ticket=ticket, subtotal=calculo["subtotal"], descuento=calculo["descuento"], iva_total=calculo["iva_total"], total=calculo["total"])
+            self.repository.agregar(venta)
             for item in calculo["lineas"]:
-                detalle = DetalleVenta(id_venta=venta.id_venta, id_producto=item["id_producto"], cantidad=item["cantidad"], precio_unit=item["precio_unit"], tarifa_iva=item["tarifa_iva"], subtotal=item["subtotal"], descuento=item["descuento"], base_imponible=item["base_imponible"], iva=item["iva"], id_autorizador=autorizadores.get(item["id_producto"]), estado="ACTIVO")
-                self.db.add(detalle)
-                self.db.flush()
+                detalle = DetalleVenta(id_venta=venta.id_venta, id_producto=item["id_producto"], cantidad=item["cantidad"], precio_unit=item["precio_unit"])
+                self.repository.agregar_detalle(detalle)
                 self.inventario.descontar_stock(self.db, item["id_producto"], item["cantidad"], id_usuario, f"Venta {ticket}")
             self.db.commit()
         except Exception:
             self.db.rollback()
             raise
         from app.services.auditoria_service import AuditoriaService
-        AuditoriaService(self.db).registrar_evento(id_usuario, "VENTAS", "CONFIRMAR_VENTA", f"Venta {venta.num_ticket} confirmada por total {venta.total}")
+        detalle_auditoria = f"Venta {venta.num_ticket} confirmada por total {venta.total}"
+        if autorizadores:
+            detalle_auditoria += f"; descuentos autorizados por usuarios {sorted(autorizadores)}"
+        AuditoriaService(self.db).registrar_evento(id_usuario, "VENTAS", "CONFIRMAR_VENTA", detalle_auditoria)
         return venta
 
     def comprobante(self, id_venta: int, pagos: list | None = None) -> dict:
@@ -184,7 +197,8 @@ class VentasService:
             raise ResourceNotFoundException("Venta no encontrada", "id_venta")
         cfg = self._config()
         lineas = self.db.scalars(select(DetalleVenta).where(DetalleVenta.id_venta == id_venta)).all()
-        cajero = self.db.get(Usuario, venta.id_usuario)
+        turno = CajaRepository(self.db).get_by_id(venta.id_turno)
+        cajero = self.db.get(Usuario, turno.id_usuario) if turno else None
+        cliente = ClienteService(self.db).obtener(venta.id_cliente)
         pagos_json = [p if isinstance(p, dict) else {"medio_pago": getattr(p, "medio_pago", None), "monto": str(getattr(p, "monto", ZERO)), "referencia": getattr(p, "referencia", None)} for p in (pagos or [])]
-        nombre_cliente = venta.cliente_nombre or ("Consumidor Final" if venta.cliente_identificacion == "9999999999" else None)
-        return {"establecimiento": {"razon_social": cfg.razon_social, "ruc": cfg.ruc, "direccion": cfg.direccion, "telefono": cfg.telefono, "encabezado": cfg.ticket_encabezado, "pie": cfg.ticket_pie_pagina}, "secuencial": venta.num_ticket, "fecha_hora": venta.fecha_hora.isoformat(), "id_cajero": venta.id_usuario, "cajero": cajero.nombres_completos if cajero else None, "cliente": {"id_cliente": venta.id_cliente, "identificacion": venta.cliente_identificacion, "nombre": nombre_cliente or "Cliente"}, "lineas": [{"id_producto": x.id_producto, "cantidad": x.cantidad, "precio_unit": str(x.precio_unit), "descuento": str(x.descuento), "base": str(x.base_imponible), "tarifa_iva": str(x.tarifa_iva), "iva": str(x.iva)} for x in lineas], "base_iva_15": str(venta.base_iva_15), "base_iva_0": str(venta.base_iva_0), "descuento": str(venta.descuento), "iva": str(venta.iva_total), "total": str(venta.total), "pagos": pagos_json}
+        return {"establecimiento": {"razon_social": cfg.razon_social, "ruc": cfg.ruc, "direccion": cfg.direccion, "telefono": cfg.telefono, "encabezado": cfg.ticket_encabezado, "pie": cfg.ticket_pie_pagina}, "secuencial": venta.num_ticket, "fecha_hora": venta.fecha_hora.isoformat(), "id_cajero": turno.id_usuario if turno else None, "cajero": cajero.nombres_completos if cajero else None, "cliente": {"id_cliente": cliente.id_cliente, "identificacion": cliente.identificacion, "nombre": cliente.nombres}, "lineas": [{"id_producto": x.id_producto, "cantidad": x.cantidad, "precio_unit": str(x.precio_unit), "subtotal": str(dinero(Decimal(x.precio_unit) * x.cantidad))} for x in lineas], "descuento": str(venta.descuento), "iva": str(venta.iva_total), "total": str(venta.total), "pagos": pagos_json}

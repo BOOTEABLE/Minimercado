@@ -1,59 +1,19 @@
-from fastapi import APIRouter, Depends, Query
-from sqlalchemy.orm import Session
-from app.config.database import get_db
-from app.config.security import CurrentUser, get_current_user
-from app.exceptions.app_exceptions import BusinessException, ResourceNotFoundException
-from app.response.response_rest import ResponseRest
-from app.schemas.venta_schema import BuscarProductoResponse, ConfirmarVentaRequest, VentaResponse
-from app.services.ventas.ports import CajaPort, ClientePort, InventarioPort, PagoPort
-from app.services.ventas.ventas_service import VentasService
+"""Compatibilidad con el nombre plural anterior del router de ventas."""
 
-router = APIRouter(prefix="/api/ventas", tags=["Ventas POS"])
+from app.controllers.venta_controller import (
+    buscar_producto,
+    comprobante,
+    confirmar_venta,
+    get_inventario_port,
+    get_pago_port,
+    router,
+)
 
-
-def get_inventario_port() -> InventarioPort:
-    raise BusinessException("Adaptador de inventario aún no integrado", "inventario")
-
-
-def get_pago_port() -> PagoPort:
-    raise BusinessException("Adaptador de pagos aún no integrado", "pagos")
-
-
-def get_caja_port() -> CajaPort:
-    raise BusinessException("Adaptador de caja aún no integrado", "caja")
-
-
-def get_cliente_port() -> ClientePort:
-    raise BusinessException("Adaptador de clientes aún no integrado", "cliente")
-
-
-@router.get("/productos/buscar", response_model=ResponseRest[BuscarProductoResponse])
-def buscar_producto(codigo: str | None = None, sku: str | None = None, nombre: str | None = None, inventario: InventarioPort = Depends(get_inventario_port), _: CurrentUser = Depends(get_current_user)):
-    if not any((codigo, sku, nombre)):
-        raise BusinessException("Indique código, SKU o nombre", "filtro")
-    productos = inventario.buscar_producto(codigo=codigo, sku=sku, nombre=nombre)
-    encontrados = []
-    for p in productos:
-        if not p.activo or p.stock_actual <= 0:
-            continue
-        if codigo and p.codigo_barras != codigo:
-            continue
-        if sku and p.sku != sku:
-            continue
-        if nombre and nombre.casefold() not in p.nombre.casefold():
-            continue
-        encontrados.append(BuscarProductoResponse(id_producto=p.id_producto, codigo_barras=p.codigo_barras, sku=p.sku, nombre=p.nombre, pvp=p.pvp, iva_tarifa=p.iva_tarifa, stock=p.stock_actual))
-    return ResponseRest.ok_list(encontrados)
-
-
-@router.post("/confirmar", response_model=ResponseRest[VentaResponse])
-def confirmar_venta(request: ConfirmarVentaRequest, db: Session = Depends(get_db), inventario: InventarioPort = Depends(get_inventario_port), caja: CajaPort = Depends(get_caja_port), cliente_port: ClientePort = Depends(get_cliente_port), current_user: CurrentUser = Depends(get_current_user)):
-    cliente = cliente_port.obtener_o_consumidor_final(request.identificacion_cliente) if request.identificacion_cliente else None
-    id_cliente = request.id_cliente if request.id_cliente is not None else getattr(cliente, "id_cliente", None)
-    venta = VentasService(db, inventario=inventario, caja=caja, cliente=cliente_port).confirmar_venta(current_user.id_usuario, [linea.model_dump() for linea in request.lineas], id_cliente, request.descuento_total.model_dump() if request.descuento_total else None, cliente)
-    return ResponseRest.ok(VentaResponse.model_validate(venta))
-
-
-@router.get("/{id_venta}/comprobante", response_model=ResponseRest[dict])
-def comprobante(id_venta: int, db: Session = Depends(get_db), pagos: PagoPort = Depends(get_pago_port), _: CurrentUser = Depends(get_current_user)):
-    return ResponseRest.ok(VentasService(db).comprobante(id_venta, pagos.obtener_pagos_de_venta(id_venta)))
+__all__ = [
+    "buscar_producto",
+    "comprobante",
+    "confirmar_venta",
+    "get_inventario_port",
+    "get_pago_port",
+    "router",
+]

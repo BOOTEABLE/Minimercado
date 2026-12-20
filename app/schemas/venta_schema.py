@@ -1,6 +1,6 @@
 from datetime import datetime
 from decimal import Decimal
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class DescuentoRequest(BaseModel):
@@ -32,12 +32,11 @@ class BuscarProductoResponse(BaseModel):
 class VentaResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id_venta: int
+    id_turno: int
+    id_cliente: int
     num_ticket: str
-    estado: str
     subtotal: Decimal
     descuento: Decimal
-    base_iva_15: Decimal
-    base_iva_0: Decimal
     iva_total: Decimal
     total: Decimal
     fecha_hora: datetime
@@ -45,12 +44,5 @@ class VentaResponse(BaseModel):
 
 class ConfirmarVentaRequest(BaseModel):
     id_cliente: int | None = None
-    identificacion_cliente: str | None = None
     lineas: list[LineaCarritoRequest] = Field(min_length=1)
     descuento_total: DescuentoRequest | None = None
-
-    @model_validator(mode="after")
-    def validar_cliente(self):
-        if self.id_cliente is None and not self.identificacion_cliente:
-            raise ValueError("Indique id_cliente o identificacion_cliente")
-        return self

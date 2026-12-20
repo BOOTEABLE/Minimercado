@@ -32,3 +32,14 @@
 ## Resumen de integración restante
 
 La confirmación transaccional y sus pruebas usan un fake de inventario con una tabla `productos` declarada únicamente en `tests/test_persona4.py`; producción no crea esa tabla. Al llegar Persona 2, escribir el adaptador en un módulo de integración autorizado y conectarlo al provider, compartiendo la `Session` para que `rollback()` revierta tanto venta/secuencial como stock/Kardex. Al llegar Persona 5, conectar los providers de caja y pagos y acordar la resolución de cliente/Consumidor Final. El bloqueo de secuencial se implementa con `with_for_update()`; SQLite ignora ese bloqueo, por lo que la garantía concurrente debe verificarse también en PostgreSQL.
+
+## Actualización — integración de Persona 5
+
+- Se integró `origin/feature/persona5-caja-clientes-reportes`: ya están `CajaTurno`, `Cliente`, sus repositorios y servicios. `CajaRepository.get_turno_abierto_by_usuario(id_usuario)` filtra `estado == "ABIERTA"`; `ClienteService.obtener(id_cliente)` y `obtener_o_crear_consumidor_final()` están disponibles.
+- El consumidor final se resuelve antes de abrir la transacción de venta porque `ClienteRepository.save()` hace commit interno cuando debe crearlo. Las consultas de cliente existente y turno no escriben.
+- `Venta` y `DetalleVenta` usan SQLAlchemy 2.0 (`Mapped`/`mapped_column`) y reflejan únicamente sus columnas de `docs/schema.sql`. Venta tiene FKs a `cajas_turno` y `clientes`; detalle conserva FK a `productos`.
+- Persona 2 aún no tiene `Producto` en las ramas examinadas. `tests/test_persona4.py` define un stub de tabla `productos` solo para SQLite. Para ejecutar la app con `Base.metadata.create_all()` fuera de tests hace falta integrar/importar el modelo de Persona 2; si se necesita arrancar antes, la opción temporal es retirar la FK `productos.id_producto` del modelo, dejando `id_producto` como Integer y documentando la FK pendiente.
+- `VentaRepository.obtener_por_id()` y `VentaService.obtener_por_id()` están listos; el servicio lanza `ResourceNotFoundException` y devuelve `total` como `Decimal` cuando existe.
+- La rama de Persona 5 aún no contiene modelo `Pago`; el router de comprobante conserva el provider `PagoPort` pendiente para cuando exista `PagoService`.
+- Issues de Persona 4 #16–#20 siguen abiertos en GitHub. No se cerraron para permitir que el equipo revise y acepte la integración. La consulta no devolvió #21–#25.
+- Suite tras integrar Persona 5 y alinear modelos: `python -m pytest -q` → 17 passed; `python -m pytest tests/test_persona4.py -q` → 10 passed.

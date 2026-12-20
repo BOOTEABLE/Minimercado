@@ -54,3 +54,29 @@
 - Persona 5 debe conectar `CajaPort`, `ClientePort` y `PagoPort`; también hay que acordar si se resolverá el cliente por ID o por identificación.
 - SQLite ignora `SELECT FOR UPDATE`; la concurrencia del secuencial debe validarse en PostgreSQL.
 - El comprobante conserva la información de cliente disponible al confirmar. La resolución de nombres y pagos depende de conectar el adaptador de Persona 5.
+
+## 3.ª rodada — Integración de Persona 5 y revisión de issues
+
+**Objetivo:** revisar los módulos remotos de Persona 5, comprobar los issues de Persona 4 y alinear los modelos de venta con el esquema SQL acordado.
+
+**Hallazgos del repo remoto**
+
+- `git fetch origin` descubrió `origin/feature/persona5-caja-clientes-reportes`, con `Cliente`, `CajaTurno`, `ClienteRepository`, `CajaRepository`, `ClienteService`, `CajaService` y sus routers/tests.
+- `CajaRepository.get_turno_abierto_by_usuario()` filtra estado `ABIERTA`; `CajaService.obtener_turno_vigente()` también entrega ese turno o lanza `BusinessException`.
+- `ClienteService.obtener(id_cliente)` valida existencia. `obtener_o_crear_consumidor_final()` busca la identificación `9999999999`; si crea el cliente, su repositorio hace commit.
+- No apareció `Producto` de Persona 2 ni un modelo `Pago` de Persona 5.
+- Los issues #16–#20 están abiertos, con las etiquetas previstas. La consulta no devolvió issues #21–#25.
+
+**Cambios realizados**
+
+- Se integró la rama remota de Persona 5. El único conflicto fue en `app/main.py`; se resolvió conservando los imports y routers de Personas 4 y 5.
+- Se alinearon `Venta` y `DetalleVenta` al DDL exacto y se migraron a SQLAlchemy 2.0 tipado. Se separó `app/models/detalle_venta.py`.
+- Se conectó la confirmación con `CajaRepository` y `ClienteService`; se añadieron `VentaRepository.obtener_por_id()` y `VentaService.obtener_por_id()`.
+- Se mantiene la FK de detalle hacia `productos`; el test declara un stub mínimo dentro de `tests/test_persona4.py`, no en la aplicación productiva.
+
+**Verificación**
+
+- `python -m pytest -q`: 17 passed.
+- `python -m pytest tests/test_persona4.py -q`: 10 passed.
+- OpenAPI publica rutas de ventas y clientes.
+- Issues #16–#20 permanecen abiertos para revisión/aceptación.

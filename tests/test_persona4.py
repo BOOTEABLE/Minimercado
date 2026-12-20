@@ -8,10 +8,18 @@ from sqlalchemy.pool import StaticPool
 from app.config.database import Base as ORMBase
 from app.models.configuracion_general import ConfiguracionGeneral
 from app.models.rol import Rol
+from app.services.venta_service import VentaService
+from app.exceptions.app_exceptions import ResourceNotFoundException
+from app.schemas.venta_schema import ConfirmarVentaRequest
 from app.models.usuario import Usuario
 from app.models.promocion import Promocion
 from app.models.venta import Venta
+from app.models.detalle_venta import DetalleVenta
+from app.models.caja_turno import CajaTurno
+from app.models.cliente import Cliente
 from app.models.auditoria_log import AuditoriaLog
+from app.models.usuario import Usuario
+from app.models.rol import Rol
 from app.config.security import hash_password
 from app.exceptions.app_exceptions import ForbiddenException
 from app.controllers.ventas_controller import buscar_producto
@@ -38,6 +46,8 @@ def db():
     session = Session(engine)
     session.add(ConfiguracionGeneral(razon_social="Tienda", nombre_comercial="Tienda", ruc="1790016919001", direccion="Centro", telefono="099", iva_tarifa_general=Decimal("15.00"), iva_tarifa_cero=Decimal("0.00"), secuencial_venta=1))
     session.add(ProductoFixture(id_producto=1, codigo_barras="123", sku="SKU1", nombre="Producto", pvp=Decimal("10.00"), iva_tarifa=Decimal("15.00"), stock_actual=5, activo=True))
+    session.add(CajaTurno(id_turno=7, id_usuario=9, terminal_pos="POS-1", base_inicial=Decimal("20.00"), saldo_esperado=Decimal("20.00"), estado="ABIERTA"))
+    session.add(Cliente(id_cliente=1, identificacion="9999999999", nombres="CONSUMIDOR FINAL", consumidor_final=True))
     session.commit()
     yield session
     session.close()
@@ -144,3 +154,32 @@ def test_confirmacion_completa_secuencial_y_detalles(db):
     assert venta.total == Decimal("23.00")
     assert db.scalar(select(ConfiguracionGeneral)).secuencial_venta == 2
     assert db.get(ProductoFixture, 1).stock_actual == 3
+    consultada = VentaService(db).obtener_por_id(venta.id_venta)
+    assert consultada.id_turno == 7
+    assert isinstance(consultada.total, Decimal)
+    assert db.scalar(select(DetalleVenta).where(DetalleVenta.id_venta == venta.id_venta)).cantidad == 2
+
+
+def test_mapeo_venta_detalle_coincide_schema_y_fk_producto_fixture():
+    assert set(Venta.__table__.columns.keys()) == {
+        "id_venta", "id_turno", "id_cliente", "num_ticket", "subtotal", "descuento", "iva_total", "total", "fecha_hora"
+    }
+    assert set(DetalleVenta.__table__.columns.keys()) == {"id_detalle", "id_venta", "id_producto", "cantidad", "precio_unit"}
+    assert {fk.target_fullname for fk in Venta.__table__.foreign_keys} == {"cajas_turno.id_turno", "clientes.id_cliente"}
+    assert {fk.target_fullname for fk in DetalleVenta.__table__.foreign_keys} == {"ventas.id_venta", "productos.id_producto"}
+
+
+def test_obtener_por_id_venta_inexistente_lanza_not_found(db):
+    with pytest.raises(ResourceNotFoundException):
+        VentaService(db).obtener_por_id(999)
+
+
+def test_confirmar_sin_id_cliente_usa_consumidor_final_y_turno_persona5(db):
+    global db_session
+    db_session = db
+    request = ConfirmarVentaRequest(
+        lineas=[{"id_producto": 1, "cantidad": 1, "precio_unit": "10.00", "tarifa_iva": "15.00"}]
+    )
+    venta = VentaService(db, inventario=FakeInventario()).confirmar_venta(9, request)
+    assert venta.id_turno == 7
+    assert venta.id_cliente == 1

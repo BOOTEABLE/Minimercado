@@ -1,5 +1,6 @@
 from sqlalchemy.orm import Session
-from app.models.venta import Venta, DetalleVenta
+from app.models.venta import Venta
+from app.models.detalle_venta import DetalleVenta
 
 
 class VentaRepository:
@@ -8,6 +9,9 @@ class VentaRepository:
 
     def obtener(self, id_venta: int) -> Venta | None:
         return self.db.get(Venta, id_venta)
+
+    def obtener_por_id(self, id_venta: int) -> Venta | None:
+        return self.obtener(id_venta)
 
     def agregar(self, venta: Venta) -> None:
         self.db.add(venta)
