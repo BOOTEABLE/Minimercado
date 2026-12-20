@@ -1,6 +1,6 @@
 # Sistema de Gestión de Minimercado — Backend REST (Grupo 03)
 
-Backend REST desarrollado en **Python (FastAPI + SQLAlchemy)** aplicando **Arquitectura en Capas** (`Modelo -> Repositorio -> Servicio -> Controlador`), persistencia relacional en **PostgreSQL (3FN)** (con soporte automático a **SQLite** para pruebas locales) y documentación interactiva con **Swagger / OpenAPI 3**, conforme a la **SRS (T02.01)**, la **SDD (T02.02)** y la **Tarea T02.03** de Ingeniería de Software — **Universidad Politécnica Salesiana (Ecuador)**.
+Backend REST desarrollado en **Python (FastAPI + SQLAlchemy)** aplicando **Arquitectura en Capas** (`Modelo -> Repositorio -> Servicio -> Controlador`), persistencia relacional en **PostgreSQL (3FN)** (con soporte automático a **SQLite** para pruebas locales) y documentación interactiva con **Swagger / OpenAPI 3**, conforme a la **SRS (T02.01)**, la **SDD (T02.02)** y la **Tarea T02.03** de Ingeniería de Software — **Universidad Politécnica Salesiana (Ecuador)** .
 
 ---
 
