@@ -9,12 +9,22 @@ from app.config.settings import settings
 from app.controllers import (
     auditoria_controller,
     auth_controller,
+    cliente_controller,  # Persona 5: Controlador de Clientes (#9)
     configuracion_controller,
     rol_controller,
     usuario_controller,
+    caja_controller,
 )
 from app.exceptions.app_exceptions import AppException
-from app.models import auditoria_log, configuracion_general, rol, usuario  # noqa: F401
+from app.models import (  # noqa: F401
+    auditoria_log,
+    caja_turno,  # Persona 5: Depende de usuarios (ya creada)
+    cliente,     # Persona 5: Tabla independiente (#9)
+    configuracion_general,
+    rol,
+    usuario,
+    # pago,      # COMENTADO TEMPORALMENTE: Evita NoReferencedTableError hasta que exista el modelo Venta (tabla 'ventas')
+)
 from app.response.error_rest import ErrorRest
 from app.response.response_rest import ResponseRest
 
@@ -78,3 +88,5 @@ app.include_router(usuario_controller.router)
 app.include_router(auth_controller.router)
 app.include_router(auditoria_controller.router)
 app.include_router(configuracion_controller.router)
+app.include_router(cliente_controller.router)
+app.include_router(caja_controller.router)
