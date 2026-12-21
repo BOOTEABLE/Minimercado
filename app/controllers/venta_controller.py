@@ -6,15 +6,15 @@ from app.config.security import CurrentUser, get_current_user
 from app.exceptions.app_exceptions import BusinessException
 from app.response.response_rest import ResponseRest
 from app.schemas.venta_schema import BuscarProductoResponse, ConfirmarVentaRequest, VentaResponse
-from app.services.adapters import CajaPortAdapter, ClientePortAdapter, PagoPortAdapter
+from app.services.adapters import CajaPortAdapter, ClientePortAdapter, InventarioPortAdapter, PagoPortAdapter
 from app.services.ventas.ports import CajaPort, ClientePort, InventarioPort, PagoPort
 from app.services.ventas.ventas_service import VentasService
 
 router = APIRouter(prefix="/api/ventas", tags=["Ventas POS"])
 
 
-def get_inventario_port() -> InventarioPort:
-    raise BusinessException("Adaptador de inventario de Persona 2 no integrado", "inventario")
+def get_inventario_port(db: Session = Depends(get_db)) -> InventarioPort:
+    return InventarioPortAdapter(db)
 
 
 def get_pago_port(db: Session = Depends(get_db)) -> PagoPort:

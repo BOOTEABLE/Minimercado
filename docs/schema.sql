@@ -86,10 +86,23 @@ CREATE TABLE IF NOT EXISTS movimientos_kardex (
     id_producto      INT         NOT NULL REFERENCES productos(id_producto),
     id_usuario       INT         NOT NULL REFERENCES usuarios(id_usuario),
     tipo             VARCHAR(20) NOT NULL,
-    cantidad         INT         NOT NULL,
+    cantidad         INT         NOT NULL CHECK (cantidad > 0),
+    saldo_anterior   INT         NOT NULL CHECK (saldo_anterior >= 0),
     saldo_resultante INT         NOT NULL CHECK (saldo_resultante >= 0),
     motivo           VARCHAR(200),
     fecha_hora       TIMESTAMP   NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS historial_precios_producto (
+    id_historial_precio   SERIAL PRIMARY KEY,
+    id_producto           INT           NOT NULL REFERENCES productos(id_producto),
+    id_usuario            INT           NOT NULL REFERENCES usuarios(id_usuario),
+    pvp_anterior          DECIMAL(10,2) NOT NULL,
+    pvp_nuevo             DECIMAL(10,2) NOT NULL,
+    iva_tarifa_anterior   DECIMAL(4,2)  NOT NULL,
+    iva_tarifa_nueva      DECIMAL(4,2)  NOT NULL,
+    fecha_hora            TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    disponible_reimpresion BOOLEAN      NOT NULL DEFAULT TRUE
 );
 
 -- -----------------------------------------------------------------------------

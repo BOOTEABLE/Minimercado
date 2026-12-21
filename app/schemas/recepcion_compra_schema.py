@@ -92,6 +92,7 @@ class MovimientoKardexResponse(BaseModel):
     id_usuario: int
     tipo: str
     cantidad: int
+    saldo_anterior: int
     saldo_resultante: int
     motivo: Optional[str] = None
     fecha_hora: datetime
