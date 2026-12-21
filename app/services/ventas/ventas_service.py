@@ -13,7 +13,7 @@ from app.repositories.caja_repository import CajaRepository
 from app.services.cliente_service import ClienteService
 from app.repositories.promocion_repository import PromocionRepository
 from app.repositories.venta_repository import VentaRepository
-from app.services.ventas.ports import CajaPort, ClientePort, InventarioPort
+from app.services.ventas.ports import CajaPort, ClientePort, InventarioPort, PagoPort
 
 CENT = Decimal("0.01")
 ZERO = Decimal("0.00")
@@ -24,13 +24,14 @@ def dinero(value: Decimal) -> Decimal:
 
 
 class VentasService:
-    def __init__(self, db: Session, inventario: InventarioPort | None = None, caja: CajaPort | None = None, cliente: ClientePort | None = None) -> None:
+    def __init__(self, db: Session, inventario: InventarioPort | None = None, caja: CajaPort | None = None, cliente: ClientePort | None = None, pago: PagoPort | None = None) -> None:
         self.db = db
         self.repository = VentaRepository(db)
         self.promociones = PromocionRepository(db)
         self.inventario = inventario
         self.caja = caja
         self.cliente = cliente
+        self.pago = pago
 
     def _config(self) -> ConfiguracionGeneral:
         config = self.db.scalar(select(ConfiguracionGeneral).order_by(ConfiguracionGeneral.id_config).limit(1))
@@ -44,19 +45,24 @@ class VentasService:
         promociones_hoy = self.promociones.vigentes(date.today())
         lineas_aplicadas = []
         for linea in lineas:
+            if self.inventario is not None:
+                producto = self.inventario.obtener_producto(linea["id_producto"])
+                if not producto or not producto.activo:
+                    raise BusinessException("Producto no encontrado o inactivo", "id_producto")
+                if int(linea["cantidad"]) > int(producto.stock_actual):
+                    raise BusinessException("La cantidad supera el stock disponible", "cantidad")
+                if dinero(Decimal(producto.pvp)) != dinero(Decimal(linea["precio_unit"])):
+                    raise BusinessException("El precio cambió; actualice el carrito", "precio_unit")
+                linea = {**linea, "nombre_producto": producto.nombre, "sku_producto": producto.sku, "codigo_barras": producto.codigo_barras}
             if linea.get("descuento") or linea.get("descuento_regla"):
+                self._autorizar_descuento(linea.get("descuento_regla") or linea.get("descuento"))
                 lineas_aplicadas.append(linea)
                 continue
-            promocion_vigente = next((p for p in sorted(promociones_hoy, key=lambda x: x.id_promocion) if p.alcance == "producto" and p.id_producto == linea["id_producto"]), None)
-            if promocion_vigente and promocion_vigente.tipo == "porcentaje" and Decimal(promocion_vigente.valor) > Decimal("15"):
-                raise ForbiddenException("Promoción superior al 15% requiere autorización explícita de Administrador", "autorizacion")
             promocionada = self.aplicar_promocion(linea, [p for p in promociones_hoy if p.alcance == "producto"])
             lineas_aplicadas.append(promocionada)
         if descuento_total is None:
             promo_total = next((p for p in promociones_hoy if p.alcance == "total"), None)
             if promo_total:
-                if promo_total.tipo == "porcentaje" and Decimal(promo_total.valor) > Decimal("15"):
-                    raise ForbiddenException("Promoción superior al 15% requiere autorización explícita de Administrador", "autorizacion")
                 descuento_total = {"tipo": promo_total.tipo, "valor": Decimal(promo_total.valor)}
         bases = {general: ZERO, cero: ZERO}
         subtotal = ZERO
@@ -73,6 +79,8 @@ class VentasService:
             desc = ZERO
             regla_linea = linea.get("descuento_regla") or linea.get("descuento")
             if regla_linea:
+                if isinstance(regla_linea, dict):
+                    self._autorizar_descuento(regla_linea, bruto)
                 desc = dinero(regla_linea) if isinstance(regla_linea, Decimal) else self._monto_descuento(bruto, regla_linea)
             base = dinero(bruto - desc)
             iva = dinero(base * tarifa / Decimal("100"))
@@ -82,7 +90,9 @@ class VentasService:
         subtotal = dinero(subtotal)
         descuento = dinero(sum((i["descuento"] for i in items), ZERO))
         if descuento_total:
-            d = self._monto_descuento(dinero(subtotal - descuento), descuento_total)
+            base_descuento_total = dinero(subtotal - descuento)
+            self._autorizar_descuento(descuento_total, base_descuento_total)
+            d = self._monto_descuento(base_descuento_total, descuento_total)
             descuento += d
             # Descuento global se prorratea por valor neto entre líneas; no se acumulan promociones.
             neto_pre_global = sum((i["base_imponible"] for i in items), ZERO)
@@ -132,8 +142,14 @@ class VentasService:
             return {**linea, "descuento": self._monto_descuento(bruto, regla), "id_promocion": promo.id_promocion}
         return linea
 
-    def _autorizar_descuento(self, regla: dict | None) -> int | None:
-        if not regla or str(regla["tipo"]).lower() != "porcentaje" or Decimal(regla["valor"]) <= Decimal("15"):
+    def _autorizar_descuento(self, regla: dict | None, base: Decimal | None = None) -> int | None:
+        if not regla:
+            return None
+        tipo, valor = str(regla["tipo"]).lower(), Decimal(regla["valor"])
+        supera_limite = tipo == "porcentaje" and valor > Decimal("15")
+        if tipo == "valor" and base is not None:
+            supera_limite = valor > dinero(Decimal(base) * Decimal("0.15"))
+        if not supera_limite:
             return None
         username, password = regla.get("username_admin"), regla.get("password_admin")
         usuario = self.db.scalar(select(Usuario).where(Usuario.username == username)) if username else None
@@ -141,7 +157,7 @@ class VentasService:
             raise ForbiddenException("Descuento superior al 15% requiere credenciales válidas de Administrador", "autorizacion")
         return usuario.id_usuario
 
-    def confirmar_venta(self, id_usuario: int, lineas: list[dict], id_cliente: int | None = None, descuento_total: dict | None = None, cliente_data=None) -> Venta:
+    def confirmar_venta(self, id_usuario: int, lineas: list[dict], id_cliente: int | None = None, descuento_total: dict | None = None, cliente_data=None, pagos: list[dict] | None = None) -> Venta:
         if not self.inventario:
             raise BusinessException("Adaptador de inventario de Persona 2 no integrado", "inventario")
         if cliente_data is not None:
@@ -168,23 +184,38 @@ class VentasService:
             if config is None:
                 raise ResourceNotFoundException("No existe configuración general", "configuracion")
             autorizadores = set()
+            calculo = self.calcular_carrito(lineas, descuento_total)
             for linea in lineas:
-                autorizador = self._autorizar_descuento(linea.get("descuento_regla") or linea.get("descuento"))
-                if autorizador is not None:
-                    autorizadores.add(autorizador)
-            autorizador_total = self._autorizar_descuento(descuento_total)
+                regla = linea.get("descuento_regla") or linea.get("descuento")
+                if regla:
+                    autorizador = self._autorizar_descuento(regla, dinero(Decimal(linea["precio_unit"]) * int(linea["cantidad"])))
+                    if autorizador is not None:
+                        autorizadores.add(autorizador)
+            base_total_descuento = calculo["subtotal"]
+            autorizador_total = self._autorizar_descuento(descuento_total, base_total_descuento)
             if autorizador_total is not None:
                 autorizadores.add(autorizador_total)
-            calculo = self.calcular_carrito(lineas, descuento_total)
             actual = config.secuencial_venta
             ticket = f"001-001-{actual:09d}"
             config.secuencial_venta = actual + 1
-            venta = Venta(id_turno=turno.id_turno, id_cliente=cliente.id_cliente, num_ticket=ticket, subtotal=calculo["subtotal"], descuento=calculo["descuento"], iva_total=calculo["iva_total"], total=calculo["total"])
+            venta = Venta(id_turno=turno.id_turno, id_cliente=cliente.id_cliente, id_usuario=id_usuario,
+                id_autorizador=next(iter(autorizadores), None), num_ticket=ticket,
+                subtotal=calculo["subtotal"], descuento=calculo["descuento"], iva_total=calculo["iva_total"],
+                base_iva_15=calculo["base_iva_15"], base_iva_0=calculo["base_iva_0"], total=calculo["total"], estado="COMPLETADA")
             self.repository.agregar(venta)
             for item in calculo["lineas"]:
-                detalle = DetalleVenta(id_venta=venta.id_venta, id_producto=item["id_producto"], cantidad=item["cantidad"], precio_unit=item["precio_unit"])
+                producto_actual = self.inventario.obtener_producto(item["id_producto"])
+                detalle = DetalleVenta(id_venta=venta.id_venta, id_producto=item["id_producto"], cantidad=item["cantidad"],
+                    precio_unit=item["precio_unit"], tarifa_iva=item["tarifa_iva"], descuento=item["descuento"],
+                    base_imponible=item["base_imponible"], iva=item["iva"], id_promocion=item.get("id_promocion"),
+                    nombre_producto=getattr(producto_actual, "nombre", ""), sku_producto=getattr(producto_actual, "sku", ""),
+                    codigo_barras=getattr(producto_actual, "codigo_barras", None))
                 self.repository.agregar_detalle(detalle)
                 self.inventario.descontar_stock(self.db, item["id_producto"], item["cantidad"], id_usuario, f"Venta {ticket}")
+            if pagos is not None:
+                if self.pago is None:
+                    raise BusinessException("Adaptador de pagos no integrado", "pagos")
+                self.pago.registrar_pagos_en_sesion(venta.id_venta, pagos)
             self.db.commit()
         except Exception:
             self.db.rollback()
@@ -205,5 +236,22 @@ class VentasService:
         turno = CajaRepository(self.db).get_by_id(venta.id_turno)
         cajero = self.db.get(Usuario, turno.id_usuario) if turno else None
         cliente = ClienteService(self.db).obtener(venta.id_cliente)
-        pagos_json = [p if isinstance(p, dict) else {"medio_pago": getattr(p, "medio_pago", None), "monto": str(getattr(p, "monto", ZERO)), "referencia": getattr(p, "referencia", None)} for p in (pagos or [])]
-        return {"establecimiento": {"razon_social": cfg.razon_social, "ruc": cfg.ruc, "direccion": cfg.direccion, "telefono": cfg.telefono, "encabezado": cfg.ticket_encabezado, "pie": cfg.ticket_pie_pagina}, "secuencial": venta.num_ticket, "fecha_hora": venta.fecha_hora.isoformat(), "id_cajero": turno.id_usuario if turno else None, "cajero": cajero.nombres_completos if cajero else None, "cliente": {"id_cliente": cliente.id_cliente, "identificacion": cliente.identificacion, "nombre": cliente.nombres}, "lineas": [{"id_producto": x.id_producto, "cantidad": x.cantidad, "precio_unit": str(x.precio_unit), "subtotal": str(dinero(Decimal(x.precio_unit) * x.cantidad))} for x in lineas], "descuento": str(venta.descuento), "iva": str(venta.iva_total), "total": str(venta.total), "pagos": pagos_json}
+        pagos_json = [{"medio_pago": p.get("medio_pago") if isinstance(p, dict) else getattr(p, "medio_pago", None),
+            "monto": str(dinero(Decimal(str(p.get("monto", ZERO) if isinstance(p, dict) else getattr(p, "monto", ZERO))))),
+            "referencia": p.get("referencia") if isinstance(p, dict) else getattr(p, "referencia", None)} for p in (pagos or [])]
+        recibido = dinero(sum((Decimal(p["monto"]) for p in pagos_json), ZERO))
+        vuelto = dinero(max(ZERO, recibido - Decimal(venta.total)))
+        lineas_json = [{"id_producto": x.id_producto, "nombre": x.nombre_producto, "sku": x.sku_producto,
+            "codigo_barras": x.codigo_barras, "cantidad": x.cantidad, "precio_unit": str(dinero(Decimal(x.precio_unit))),
+            "descuento": str(dinero(Decimal(x.descuento))), "tarifa_iva": str(Decimal(x.tarifa_iva).quantize(CENT)),
+            "base_imponible": str(dinero(Decimal(x.base_imponible))), "iva": str(dinero(Decimal(x.iva))),
+            "total": str(dinero(Decimal(x.base_imponible) + Decimal(x.iva)))} for x in lineas]
+        return {"establecimiento": {"razon_social": cfg.razon_social, "ruc": cfg.ruc, "direccion": cfg.direccion, "telefono": cfg.telefono, "encabezado": cfg.ticket_encabezado, "pie": cfg.ticket_pie_pagina},
+            "id_venta": venta.id_venta, "estado": venta.estado, "secuencial": venta.num_ticket,
+            "fecha_hora": venta.fecha_hora.isoformat(), "id_cajero": turno.id_usuario if turno else None,
+            "cajero": cajero.nombres_completos if cajero else None,
+            "cliente": {"id_cliente": cliente.id_cliente, "identificacion": cliente.identificacion, "nombre": cliente.nombres},
+            "lineas": lineas_json, "subtotal": str(dinero(Decimal(venta.subtotal))), "descuento": str(dinero(Decimal(venta.descuento))),
+            "base_iva_15": str(dinero(Decimal(venta.base_iva_15))), "base_iva_0": str(dinero(Decimal(venta.base_iva_0))),
+            "iva": str(dinero(Decimal(venta.iva_total))), "total": str(dinero(Decimal(venta.total))),
+            "pagos": pagos_json, "total_recibido": str(recibido), "vuelto": str(vuelto)}

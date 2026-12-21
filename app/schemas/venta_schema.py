@@ -38,8 +38,29 @@ class VentaResponse(BaseModel):
     subtotal: Decimal
     descuento: Decimal
     iva_total: Decimal
+    base_iva_15: Decimal
+    base_iva_0: Decimal
     total: Decimal
+    estado: str
+    id_usuario: int
+    id_autorizador: int | None = None
     fecha_hora: datetime
+
+
+class PagoVentaRequest(BaseModel):
+    medio_pago: str
+    monto: Decimal = Field(gt=0)
+    referencia: str | None = None
+
+
+class CalcularCarritoRequest(BaseModel):
+    lineas: list[LineaCarritoRequest] = Field(min_length=1)
+    descuento_total: DescuentoRequest | None = None
+
+
+class AnularItemRequest(BaseModel):
+    id_producto: int
+    cantidad: int = Field(gt=0)
 
 
 class ConfirmarVentaRequest(BaseModel):
@@ -47,3 +68,4 @@ class ConfirmarVentaRequest(BaseModel):
     identificacion_cliente: str | None = None
     lineas: list[LineaCarritoRequest] = Field(min_length=1)
     descuento_total: DescuentoRequest | None = None
+    pagos: list[PagoVentaRequest] | None = None
