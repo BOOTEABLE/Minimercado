@@ -83,15 +83,19 @@ minimercado-backend/
 
 ---
 
-## Persona 4 — Ventas POS
+## Servicios Implementados — Persona 4
 
-- `GET /api/ventas/productos/buscar?codigo=...` o `?sku=...` o `?nombre=...` busca productos activos con stock disponible. Los códigos y SKU se comparan de forma exacta; nombre admite coincidencia parcial.
-- `POST /api/ventas/carrito/calcular` calcula importes y valida precio/stock. `POST /api/ventas/carrito/anular-item` registra la retirada de una línea del carrito.
-- `POST /api/ventas/confirmar` valida caja, precio y stock, y acepta opcionalmente una lista `pagos` que se registra en la misma transacción.
-- `GET /api/ventas/{id_venta}/comprobante` devuelve JSON con importes en cadenas de dos decimales, apto para renderizar en papel térmico.
-- Las promociones vigentes se aplican por menor `id_promocion` compatible y no se acumulan. Los descuentos manuales mayores al 15% requieren credenciales válidas de Administrador.
+| RF / RNF | Endpoint | Método | Descripción |
+| :--- | :--- | :---: | :--- |
+| **RF-04.01** | `/api/ventas/productos/buscar` | `GET` | Buscar por código de barras o SKU exactos y nombre parcial; devuelve solo productos activos con stock disponible. |
+| **RF-04.02, RF-04.03** | `/api/ventas/carrito/calcular` | `POST` | Calcular subtotal, descuentos, base imponible, IVA configurado y total; valida precio y stock. |
+| **RF-04.03** | `/api/ventas/carrito/anular-item` | `POST` | Registrar en auditoría la anulación de un ítem del carrito en proceso. |
+| **RF-04.04, RF-04.05** | `/api/promociones`, `/api/promociones/vigentes` | `POST`, `GET` | Crear promociones como Administrador y consultar las vigentes. Se aplica la promoción compatible con menor ID y no se acumulan promociones; los descuentos manuales mayores al 15% requieren autorización administrativa. |
+| **RF-04.06** | `/api/ventas/confirmar` | `POST` | Confirmar la venta en una transacción con turno abierto, secuencial, stock, Kardex y pagos opcionales en la misma sesión. |
+| **RF-04.07** | `/api/ventas/{id_venta}/comprobante` | `GET` | Entregar JSON de comprobante con datos fiscales, cajero, cliente, detalle, impuestos, pagos y vuelto. |
 
-`Base.metadata.create_all()` no altera tablas SQLite existentes. Para aplicar las columnas nuevas en un entorno de desarrollo local, respalda y elimina `minimercado.db` antes de volver a iniciar la aplicación; no se elimina automáticamente ningún archivo de base de datos. En PostgreSQL, `docs/schema.sql` incluye las sentencias `ALTER TABLE` correspondientes.
+`Base.metadata.create_all()` no altera tablas SQLite existentes. Para aplicar columnas nuevas en un entorno local existente, respalda y elimina `minimercado.db` antes de reiniciar la aplicación; el sistema no elimina automáticamente ninguna base de datos. En PostgreSQL, `docs/schema.sql` incluye las sentencias `ALTER TABLE` correspondientes.
+
 
 ## Cómo Ejecutar el Proyecto
 
