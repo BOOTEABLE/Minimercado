@@ -1,12 +1,7 @@
 import os
 import tempfile
 from decimal import Decimal
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from app.config.database import SessionLocal
-from app.models.venta import Venta
-from app.services.adapters import PagoPortAdapter
-from app.services.ventas.ventas_service import VentasService
+
 # Garantiza BD SQLite temporal aislada si se corre este test solo o junto a test_persona1
 if "DATABASE_URL" not in os.environ:
     _tmp_db = os.path.join(tempfile.gettempdir(), "minimercado_test_persona5.db")
@@ -15,7 +10,16 @@ if "DATABASE_URL" not in os.environ:
     os.environ["DATABASE_URL"] = f"sqlite:///{_tmp_db}"
 
 from fastapi.testclient import TestClient  # noqa: E402
+from sqlalchemy import create_engine  # noqa: E402
+from sqlalchemy.orm import Session  # noqa: E402
+
+from app.config.database import SessionLocal  # noqa: E402
 from app.main import app  # noqa: E402
+from app.models.categoria import Categoria  # noqa: E402
+from app.models.detalle_venta import DetalleVenta  # noqa: E402
+from app.models.producto import Producto  # noqa: E402
+from app.models.venta import Venta  # noqa: E402
+from app.services.adapters import PagoPortAdapter  # noqa: E402
 
 
 def _login_admin(client: TestClient) -> str:
@@ -63,7 +67,7 @@ def test_clientes_crud_y_consumidor_final():
         assert r_ok.status_code == 201
         id_cli = r_ok.json()["data"][0]["id_cliente"]
 
-        # 5. Consultar preferencias sin que falle aunque no exista aún la tabla ventas
+        # 5. Consultar preferencias
         r_pref = client.get(f"/api/clientes/{id_cli}/preferencias", headers=headers)
         assert r_pref.status_code == 200
         assert r_pref.json()["data"][0]["total_compras"] == 0
@@ -102,6 +106,7 @@ def test_caja_apertura_y_turno_vigente():
         assert r_vig.status_code == 200
         assert r_vig.json()["data"][0]["id_turno"] == turno["id_turno"]
 
+
 def test_pagos_mixto_vuelto_saldo_caja_y_comprobante():
     # 1. PagoPortAdapter devuelve [] si la tabla 'pagos' no existe aún en un engine aislado
     isolated_engine = create_engine("sqlite:///:memory:")
@@ -128,7 +133,7 @@ def test_pagos_mixto_vuelto_saldo_caja_y_comprobante():
         id_turno = turno_antes["id_turno"]
         saldo_antes = Decimal(str(turno_antes["saldo_esperado"]))
 
-        # Crear una venta de prueba de $23.00 directamente en BD (aislando productos de Persona 2)
+        # Crear una venta de prueba de $23.00 directamente en BD
         db = SessionLocal()
         try:
             venta = Venta(
@@ -180,13 +185,14 @@ def test_pagos_mixto_vuelto_saldo_caja_y_comprobante():
         saldo_despues = Decimal(str(r_turno_despues.json()["data"][0]["saldo_esperado"]))
         assert saldo_despues == saldo_antes + Decimal("13.00")
 
-        # Verificar PagoPortAdapter con tabla poblada y consumo en comprobante
+        # Verificar PagoPortAdapter con tabla poblada
         db = SessionLocal()
         try:
             pagos_adapter = PagoPortAdapter(db).obtener_pagos_de_venta(id_venta)
             assert len(pagos_adapter) == 2
         finally:
             db.close()
+
 
 def test_arqueo_ciego_y_cierre_definitivo_irreversible():
     with TestClient(app) as client:
@@ -261,6 +267,7 @@ def test_arqueo_ciego_y_cierre_definitivo_irreversible():
         assert cerrado_2["tipo_resultado"] == "CUADRADO"
         assert Decimal(str(cerrado_2["diferencia"])) == Decimal("0.00")
 
+
 def test_reportes_ranking_sin_consumidor_final_y_exportacion_pdf_xlsx():
     with TestClient(app) as client:
         token = _login_admin(client)
@@ -297,31 +304,71 @@ def test_reportes_ranking_sin_consumidor_final_y_exportacion_pdf_xlsx():
             )
         id_turno = r_turno.json()["data"][0]["id_turno"]
 
-        # Insertar una venta grande a Consumidor Final ($500) y una al cliente nominal ($46)
+        # Insertar Categoría, Producto y Ventas con DetalleVenta real (integración Persona 2 + Persona 4)
         db = SessionLocal()
         try:
-            db.add_all(
-                [
-                    Venta(
-                        id_turno=id_turno,
-                        id_cliente=id_cf,
-                        num_ticket="001-001-000088881",
-                        subtotal=Decimal("500.00"),
-                        descuento=Decimal("0.00"),
-                        iva_total=Decimal("0.00"),
-                        total=Decimal("500.00"),
-                    ),
-                    Venta(
-                        id_turno=id_turno,
-                        id_cliente=id_nominal,
-                        num_ticket="001-001-000088882",
-                        subtotal=Decimal("40.00"),
-                        descuento=Decimal("0.00"),
-                        iva_total=Decimal("6.00"),
-                        total=Decimal("46.00"),
-                    ),
-                ]
+            cat = db.query(Categoria).filter(Categoria.nombre == "Lácteos Reporte").first()
+            if not cat:
+                cat = Categoria(nombre="Lácteos Reporte", unidad_medida="UNIDAD", activo=True)
+                db.add(cat)
+                db.flush()
+
+            prod = db.query(Producto).filter(Producto.sku == "SKU-REP-001").first()
+            if not prod:
+                prod = Producto(
+                    id_categoria=cat.id_categoria,
+                    sku="SKU-REP-001",
+                    codigo_barras="7861000099991",
+                    nombre="Leche Entera 1L Reporte",
+                    precio_costo=Decimal("0.80"),
+                    pvp=Decimal("1.10"),
+                    iva_tarifa=Decimal("0.00"),
+                    stock_actual=10,
+                    stock_minimo=3,
+                    activo=True,
+                )
+                db.add(prod)
+                db.flush()
+
+            v_cf = Venta(
+                id_turno=id_turno,
+                id_cliente=id_cf,
+                num_ticket="001-001-000088881",
+                subtotal=Decimal("500.00"),
+                descuento=Decimal("0.00"),
+                iva_total=Decimal("0.00"),
+                total=Decimal("500.00"),
             )
+            v_nom = Venta(
+                id_turno=id_turno,
+                id_cliente=id_nominal,
+                num_ticket="001-001-000088882",
+                subtotal=Decimal("40.00"),
+                descuento=Decimal("0.00"),
+                iva_total=Decimal("6.00"),
+                total=Decimal("46.00"),
+            )
+            db.add_all([v_cf, v_nom])
+            db.flush()
+
+            detalle_kwargs = {
+                "id_venta": v_nom.id_venta,
+                "id_producto": prod.id_producto,
+                "cantidad": 4,
+                "precio_unit": Decimal("10.00"),
+            }
+            if hasattr(DetalleVenta, "base_imponible"):
+                detalle_kwargs.update(
+                    {
+                        "tarifa_iva": Decimal("15.00"),
+                        "descuento": Decimal("0.00"),
+                        "base_imponible": Decimal("40.00"),
+                        "iva": Decimal("6.00"),
+                        "nombre_producto": prod.nombre,
+                        "sku_producto": prod.sku,
+                    }
+                )
+            db.add(DetalleVenta(**detalle_kwargs))
             db.commit()
         finally:
             db.close()
@@ -334,18 +381,50 @@ def test_reportes_ranking_sin_consumidor_final_y_exportacion_pdf_xlsx():
         assert "9999999999" not in identificaciones
         assert "1710034065" in identificaciones
 
-        # 2. Reportes JSON de ventas, cierres e inventario (aislado de Persona 2)
-        assert client.get("/api/reportes/ventas", headers=headers).status_code == 200
+        # 2. Inventario valorizado (10 uds * $0.80 = $8.00 costo; 10 uds * $1.10 = $11.00 PVP)
+        r_inv = client.get("/api/reportes/inventario", headers=headers)
+        assert r_inv.status_code == 200
+        inv_data = r_inv.json()["data"][0]
+        assert inv_data["modulo_integrado"] is True
+        assert Decimal(str(inv_data["valorizado_total_costo"])) >= Decimal("8.00")
+        assert Decimal(str(inv_data["valorizado_total_pvp"])) >= Decimal("11.00")
+
+        # 3. Ventas por producto y por categoría ($40.00 base + $6.00 IVA = $46.00)
+        r_vprod = client.get("/api/reportes/ventas/productos", headers=headers)
+        assert r_vprod.status_code == 200
+        prod_item = next((p for p in r_vprod.json()["data"] if p["sku"] == "SKU-REP-001"), None)
+        assert prod_item is not None
+        assert prod_item["unidades_vendidas"] >= 4
+        assert Decimal(str(prod_item["total_vendido"])) >= Decimal("46.00")
+
+        r_vcat = client.get("/api/reportes/ventas/categorias", headers=headers)
+        assert r_vcat.status_code == 200
+        assert any(c["categoria"] == "Lácteos Reporte" for c in r_vcat.json()["data"])
+
+        # 4. Reportes generales de ventas y cierres
+        r_ventas = client.get("/api/reportes/ventas", headers=headers)
+        assert r_ventas.status_code == 200
+        assert len(r_ventas.json()["data"][0]["por_producto"]) >= 1
+        assert len(r_ventas.json()["data"][0]["por_categoria"]) >= 1
         assert client.get("/api/reportes/cierres", headers=headers).status_code == 200
-        assert client.get("/api/reportes/inventario", headers=headers).status_code == 200
 
-        # 3. Exportación real en PDF (%PDF) y Excel (PK)
-        r_pdf = client.get("/api/reportes/ventas/exportar?formato=pdf", headers=headers)
-        assert r_pdf.status_code == 200
-        assert r_pdf.headers["content-type"] == "application/pdf"
-        assert r_pdf.content.startswith(b"%PDF")
+        # 5. Exportación real en PDF (%PDF) y Excel (PK) incluyendo los nuevos reportes integrados
+        for endpoint in (
+            "/api/reportes/ventas/exportar?formato=pdf",
+            "/api/reportes/inventario/exportar?formato=pdf",
+            "/api/reportes/ventas-productos/exportar?formato=pdf",
+        ):
+            r_pdf = client.get(endpoint, headers=headers)
+            assert r_pdf.status_code == 200
+            assert r_pdf.headers["content-type"] == "application/pdf"
+            assert r_pdf.content.startswith(b"%PDF")
 
-        r_xlsx = client.get("/api/reportes/clientes/exportar?formato=xlsx", headers=headers)
-        assert r_xlsx.status_code == 200
-        assert "spreadsheetml.sheet" in r_xlsx.headers["content-type"]
-        assert r_xlsx.content.startswith(b"PK")
+        for endpoint in (
+            "/api/reportes/clientes/exportar?formato=xlsx",
+            "/api/reportes/inventario/exportar?formato=xlsx",
+            "/api/reportes/ventas-categorias/exportar?formato=xlsx",
+        ):
+            r_xlsx = client.get(endpoint, headers=headers)
+            assert r_xlsx.status_code == 200
+            assert "spreadsheetml.sheet" in r_xlsx.headers["content-type"]
+            assert r_xlsx.content.startswith(b"PK")
