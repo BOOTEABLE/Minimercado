@@ -13,6 +13,8 @@ from app.schemas.reporte_schema import (
     ReporteCierresResponse,
     ReporteInventarioResponse,
     ReporteVentasResponse,
+    VentaPorCategoriaItem,
+    VentaPorProductoItem,
 )
 from app.services.reporte_service import ReporteService
 
@@ -23,11 +25,35 @@ router = APIRouter(prefix="/api/reportes", tags=["Reportes"])
 def obtener_reporte_ventas(
     fecha_desde: date | None = Query(default=None),
     fecha_hasta: date | None = Query(default=None),
+    id_categoria: int | None = Query(default=None),
     db: Session = Depends(get_db),
     _: CurrentUser = Depends(get_current_user),
 ):
-    data = ReporteService(db).reporte_ventas(fecha_desde, fecha_hasta)
+    data = ReporteService(db).reporte_ventas(fecha_desde, fecha_hasta, id_categoria=id_categoria)
     return ResponseRest.ok(data)
+
+
+@router.get("/ventas/productos", response_model=ResponseRest[VentaPorProductoItem])
+def obtener_reporte_ventas_por_producto(
+    fecha_desde: date | None = Query(default=None),
+    fecha_hasta: date | None = Query(default=None),
+    id_categoria: int | None = Query(default=None),
+    db: Session = Depends(get_db),
+    _: CurrentUser = Depends(get_current_user),
+):
+    items = ReporteService(db).reporte_ventas_por_producto(fecha_desde, fecha_hasta, id_categoria=id_categoria)
+    return ResponseRest.ok_list(items)
+
+
+@router.get("/ventas/categorias", response_model=ResponseRest[VentaPorCategoriaItem])
+def obtener_reporte_ventas_por_categoria(
+    fecha_desde: date | None = Query(default=None),
+    fecha_hasta: date | None = Query(default=None),
+    db: Session = Depends(get_db),
+    _: CurrentUser = Depends(get_current_user),
+):
+    items = ReporteService(db).reporte_ventas_por_categoria(fecha_desde, fecha_hasta)
+    return ResponseRest.ok_list(items)
 
 
 @router.get("/cierres", response_model=ResponseRest[ReporteCierresResponse])
@@ -57,10 +83,17 @@ def obtener_ranking_clientes(
 def obtener_reporte_inventario(
     solo_bajo_stock: bool = Query(default=False),
     umbral: int = Query(default=5, ge=0),
+    id_categoria: int | None = Query(default=None),
+    solo_activos: bool = Query(default=False),
     db: Session = Depends(get_db),
     _: CurrentUser = Depends(get_current_user),
 ):
-    data = ReporteService(db).reporte_inventario(solo_bajo_stock=solo_bajo_stock, umbral=umbral)
+    data = ReporteService(db).reporte_inventario(
+        solo_bajo_stock=solo_bajo_stock,
+        umbral=umbral,
+        id_categoria=id_categoria,
+        solo_activos=solo_activos,
+    )
     return ResponseRest.ok(data)
 
 

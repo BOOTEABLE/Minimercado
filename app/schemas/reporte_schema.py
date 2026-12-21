@@ -1,7 +1,7 @@
 from datetime import datetime
 from decimal import Decimal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class VentaReporteItem(BaseModel):
@@ -22,6 +22,23 @@ class MedioPagoResumen(BaseModel):
     cantidad_pagos: int
 
 
+class VentaPorProductoItem(BaseModel):
+    id_producto: int
+    sku: str
+    producto: str
+    id_categoria: int
+    categoria: str
+    unidades_vendidas: int
+    total_vendido: Decimal
+
+
+class VentaPorCategoriaItem(BaseModel):
+    id_categoria: int
+    categoria: str
+    unidades_vendidas: int
+    total_vendido: Decimal
+
+
 class ReporteVentasResponse(BaseModel):
     total_ventas: int
     monto_subtotal: Decimal
@@ -29,6 +46,8 @@ class ReporteVentasResponse(BaseModel):
     monto_iva: Decimal
     monto_total: Decimal
     desglose_pagos: list[MedioPagoResumen]
+    por_producto: list[VentaPorProductoItem] = Field(default_factory=list)
+    por_categoria: list[VentaPorCategoriaItem] = Field(default_factory=list)
     ventas: list[VentaReporteItem]
 
 
@@ -67,8 +86,15 @@ class InventarioReporteItem(BaseModel):
     id_producto: int
     sku: str | None = None
     nombre: str
+    id_categoria: int | None = None
+    categoria: str | None = None
     stock_actual: int
+    stock_minimo: int = 0
+    bajo_stock: bool = False
+    precio_costo: Decimal = Decimal("0.00")
     pvp: Decimal
+    valor_total_costo: Decimal = Decimal("0.00")
+    valor_total_pvp: Decimal = Decimal("0.00")
     activo: bool
 
 
@@ -76,4 +102,7 @@ class ReporteInventarioResponse(BaseModel):
     modulo_integrado: bool
     total_productos: int
     productos_bajo_stock: int
+    total_unidades: int = 0
+    valorizado_total_costo: Decimal = Decimal("0.00")
+    valorizado_total_pvp: Decimal = Decimal("0.00")
     items: list[InventarioReporteItem]
