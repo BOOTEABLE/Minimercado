@@ -83,6 +83,16 @@ minimercado-backend/
 
 ---
 
+## Persona 4 — Ventas POS
+
+- `GET /api/ventas/productos/buscar?codigo=...` o `?sku=...` o `?nombre=...` busca productos activos con stock disponible. Los códigos y SKU se comparan de forma exacta; nombre admite coincidencia parcial.
+- `POST /api/ventas/carrito/calcular` calcula importes y valida precio/stock. `POST /api/ventas/carrito/anular-item` registra la retirada de una línea del carrito.
+- `POST /api/ventas/confirmar` valida caja, precio y stock, y acepta opcionalmente una lista `pagos` que se registra en la misma transacción.
+- `GET /api/ventas/{id_venta}/comprobante` devuelve JSON con importes en cadenas de dos decimales, apto para renderizar en papel térmico.
+- Las promociones vigentes se aplican por menor `id_promocion` compatible y no se acumulan. Los descuentos manuales mayores al 15% requieren credenciales válidas de Administrador.
+
+`Base.metadata.create_all()` no altera tablas SQLite existentes. Para aplicar las columnas nuevas en un entorno de desarrollo local, respalda y elimina `minimercado.db` antes de volver a iniciar la aplicación; no se elimina automáticamente ningún archivo de base de datos. En PostgreSQL, `docs/schema.sql` incluye las sentencias `ALTER TABLE` correspondientes.
+
 ## Cómo Ejecutar el Proyecto
 
 ### 1. Crear entorno virtual e instalar dependencias

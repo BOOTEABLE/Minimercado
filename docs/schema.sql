@@ -154,15 +154,33 @@ CREATE TABLE IF NOT EXISTS cajas_turno (
     fecha_apertura TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS promociones (
+    id_promocion SERIAL PRIMARY KEY,
+    nombre       VARCHAR(120)  NOT NULL,
+    tipo         VARCHAR(20)   NOT NULL CHECK (tipo IN ('porcentaje', 'valor')),
+    valor        DECIMAL(12,2) NOT NULL CHECK (valor > 0),
+    alcance      VARCHAR(20)   NOT NULL CHECK (alcance IN ('producto', 'total')),
+    id_producto  INT REFERENCES productos(id_producto),
+    fecha_inicio DATE          NOT NULL,
+    fecha_fin    DATE          NOT NULL,
+    activa       BOOLEAN       NOT NULL DEFAULT TRUE,
+    CHECK (fecha_fin >= fecha_inicio)
+);
+
 CREATE TABLE IF NOT EXISTS ventas (
     id_venta   SERIAL PRIMARY KEY,
     id_turno   INT           NOT NULL REFERENCES cajas_turno(id_turno),
     id_cliente INT           NOT NULL REFERENCES clientes(id_cliente),
+    id_usuario INT           REFERENCES usuarios(id_usuario),
+    id_autorizador INT       REFERENCES usuarios(id_usuario),
     num_ticket VARCHAR(25)   NOT NULL UNIQUE,
     subtotal   DECIMAL(10,2) NOT NULL,
     descuento  DECIMAL(10,2) NOT NULL DEFAULT 0.00,
     iva_total  DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+    base_iva_15 DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+    base_iva_0 DECIMAL(10,2) NOT NULL DEFAULT 0.00,
     total      DECIMAL(10,2) NOT NULL,
+    estado     VARCHAR(20)   NOT NULL DEFAULT 'COMPLETADA' CHECK (estado IN ('COMPLETADA', 'ANULADA')),
     fecha_hora TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -171,24 +189,34 @@ CREATE TABLE IF NOT EXISTS detalle_ventas (
     id_venta    INT           NOT NULL REFERENCES ventas(id_venta),
     id_producto INT           NOT NULL REFERENCES productos(id_producto),
     cantidad    INT           NOT NULL CHECK (cantidad > 0),
-    precio_unit DECIMAL(10,2) NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS promociones (
-    id_promocion SERIAL PRIMARY KEY,
-    nombre       VARCHAR(120)  NOT NULL,
-    tipo         VARCHAR(20)   NOT NULL CHECK (tipo IN ('porcentaje', 'valor')),
-    valor        DECIMAL(12,2) NOT NULL CHECK (valor > 0),
-    alcance      VARCHAR(20)   NOT NULL CHECK (alcance IN ('producto', 'total')),
-    id_producto  INT,
-    fecha_inicio DATE          NOT NULL,
-    fecha_fin    DATE          NOT NULL,
-    activa       BOOLEAN       NOT NULL DEFAULT TRUE,
-    CHECK (fecha_fin >= fecha_inicio)
+    precio_unit DECIMAL(10,2) NOT NULL,
+    tarifa_iva  DECIMAL(5,2)  NOT NULL DEFAULT 0.00,
+    descuento   DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+    base_imponible DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+    iva         DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+    id_promocion INT REFERENCES promociones(id_promocion),
+    nombre_producto VARCHAR(100) NOT NULL,
+    sku_producto VARCHAR(30) NOT NULL,
+    codigo_barras VARCHAR(13)
 );
 
 -- Las promociones activas se consideran entre fecha_inicio y fecha_fin (inclusive).
 -- Prioridad: menor id_promocion vigente compatible; no se acumulan promociones.
+
+-- Migración para bases PostgreSQL creadas con una versión anterior del esquema.
+ALTER TABLE ventas ADD COLUMN IF NOT EXISTS id_usuario INT REFERENCES usuarios(id_usuario);
+ALTER TABLE ventas ADD COLUMN IF NOT EXISTS id_autorizador INT REFERENCES usuarios(id_usuario);
+ALTER TABLE ventas ADD COLUMN IF NOT EXISTS base_iva_15 DECIMAL(10,2) NOT NULL DEFAULT 0.00;
+ALTER TABLE ventas ADD COLUMN IF NOT EXISTS base_iva_0 DECIMAL(10,2) NOT NULL DEFAULT 0.00;
+ALTER TABLE ventas ADD COLUMN IF NOT EXISTS estado VARCHAR(20) NOT NULL DEFAULT 'COMPLETADA';
+ALTER TABLE detalle_ventas ADD COLUMN IF NOT EXISTS tarifa_iva DECIMAL(5,2) NOT NULL DEFAULT 0.00;
+ALTER TABLE detalle_ventas ADD COLUMN IF NOT EXISTS descuento DECIMAL(10,2) NOT NULL DEFAULT 0.00;
+ALTER TABLE detalle_ventas ADD COLUMN IF NOT EXISTS base_imponible DECIMAL(10,2) NOT NULL DEFAULT 0.00;
+ALTER TABLE detalle_ventas ADD COLUMN IF NOT EXISTS iva DECIMAL(10,2) NOT NULL DEFAULT 0.00;
+ALTER TABLE detalle_ventas ADD COLUMN IF NOT EXISTS id_promocion INT;
+ALTER TABLE detalle_ventas ADD COLUMN IF NOT EXISTS nombre_producto VARCHAR(100) NOT NULL DEFAULT '';
+ALTER TABLE detalle_ventas ADD COLUMN IF NOT EXISTS sku_producto VARCHAR(30) NOT NULL DEFAULT '';
+ALTER TABLE detalle_ventas ADD COLUMN IF NOT EXISTS codigo_barras VARCHAR(13);
 
 CREATE TABLE IF NOT EXISTS pagos (
     id_pago    SERIAL PRIMARY KEY,
