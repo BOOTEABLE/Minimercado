@@ -148,6 +148,7 @@ uvicorn app.main:app --reload
 ```
 - **Swagger UI**: `http://127.0.0.1:8000/docs`
 - **ReDoc**: `http://127.0.0.1:8000/redoc`
+- **Especificación OpenAPI 3.1.0 (estática en el repo, 80 rutas / 99 operaciones)**: [`docs/openapi.json`](docs/openapi.json)
 - **Usuario administrador inicial (semilla)**: `admin` / `Admin2026`
   - Ejecuta `POST /api/auth/login`, copia el `token` y pégalo en el botón **Authorize** de Swagger.
 
