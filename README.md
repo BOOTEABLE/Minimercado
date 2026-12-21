@@ -31,7 +31,7 @@ minimercado-backend/
 │   ├── repositories/        → Capa de acceso a datos (consultas SQLAlchemy)
 │   ├── services/            → Capa de lógica de negocio y auditoría automática
 │   └── controllers/         → Routers FastAPI que devuelven ResponseRest[...]
-├── docs/                    → schema.sql (DDL PostgreSQL 3FN), GITHUB_ISSUES.md, ANEXO_IA_PERSONA1.md
+├── docs/                    → schema.sql (DDL PostgreSQL 3FN), GITHUB_ISSUES.md, ANEXO_IA_PERSONA1..5.md
 └── tests/                   → Pruebas unitarias y de integración con pytest
 ```
 
@@ -58,6 +58,22 @@ minimercado-backend/
 | **RF-01.11** | `/api/configuracion/secuenciales` | `PUT` | Configurar secuenciales iniciales y textos de ticket |
 | **RF-01.11** | `/api/configuracion/secuenciales/{tipo}/siguiente` | `POST` | Generar siguiente secuencial (`VENTA`, `ORDEN_COMPRA`, `CIERRE_CAJA`) |
 | **RF-01.12** | `/api/configuracion/umbrales` | `PUT` | Configurar umbral global de stock bajo y días de alerta de caducidad |
+
+---
+
+## Servicios Implementados — Persona 2
+
+| RF / RNF | Endpoint | Método | Descripción |
+| :--- | :--- | :---: | :--- |
+| **RF-01.05** | `/api/categorias`, `/api/categorias/unidades-medida` | `GET`, `POST` | Listar y crear categorías junto con unidades de medida estándar |
+| **RF-01.05** | `/api/categorias/{id_categoria}`, `/api/categorias/{id_categoria}/estado` | `GET`, `PUT`, `DELETE`, `PATCH` | Consultar, actualizar y activar/inactivar lógicamente una categoría |
+| **RF-01.06–01.08** | `/api/productos`, `/api/productos/{id_producto}` | `GET`, `POST`, `PUT`, `DELETE` | CRUD de productos con validación de SKU/código de barras único e inactivación lógica |
+| **RF-01.08, RF-03.11** | `/api/productos/{id_producto}/estado`, `/api/productos/generar-codigo-barras` | `PATCH`, `POST` | Cambiar estado lógico y generar código de barras interno EAN-13 válido |
+| **RF-03.01, RF-03.03, RF-03.09** | `/api/inventario/stock`, `/api/inventario/ubicaciones`, `/api/inventario/alertas` | `GET` | Consultar stock en tiempo real por categoría/estado, ubicaciones físicas y alertas de stock bajo/caducidad |
+| **RF-03.09** | `/api/inventario/productos/{id_producto}/ubicacion` | `PATCH` | Actualizar ubicación física de un producto |
+| **RF-03.02, RF-03.04–03.06** | `/api/kardex/movimientos`, `/api/kardex/productos/{id_producto}/movimientos` | `POST`, `GET` | Registrar entradas/salidas sin saldos negativos y consultar historial Kardex por producto |
+| **RF-03.04, RF-03.06** | `/api/kardex/toma-fisica`, `/api/kardex/ajustes` | `POST` | Comparar conteo físico contra stock y aplicar ajustes autorizados por Administrador |
+| **RF-03.10, RF-03.12** | `/api/etiquetas-precio/productos`, `/api/etiquetas-precio/productos/{id_producto}`, `/api/etiquetas-precio/recepciones/{id_recepcion}`, `/api/etiquetas-precio/cambios-precio` | `GET`, `POST` | Generar etiquetas individuales/masivas por recepción y listar historial de cambios de precio |
 
 ---
 
@@ -93,6 +109,19 @@ minimercado-backend/
 | **RF-04.04, RF-04.05** | `/api/promociones`, `/api/promociones/vigentes` | `POST`, `GET` | Crear promociones como Administrador y consultar las vigentes. Se aplica la promoción compatible con menor ID y no se acumulan promociones; los descuentos manuales mayores al 15% requieren autorización administrativa. |
 | **RF-04.06** | `/api/ventas/confirmar` | `POST` | Confirmar la venta en una transacción con turno abierto, secuencial, stock, Kardex y pagos opcionales en la misma sesión. |
 | **RF-04.07** | `/api/ventas/{id_venta}/comprobante` | `GET` | Entregar JSON de comprobante con datos fiscales, cajero, cliente, detalle, impuestos, pagos y vuelto. |
+
+---
+
+## Servicios Implementados — Persona 5
+
+| RF / RNF | Endpoint | Método | Descripción |
+| :--- | :--- | :---: | :--- |
+| **RF-05.01, RF-05.02** | `/api/caja/turnos/abrir`, `/api/caja/turnos/vigente` | `POST`, `GET` | Abrir turno de caja, consultar turno vigente y calcular saldo en tiempo real |
+| **RF-05.05, RF-05.06** | `/api/caja/turnos/vigente/ciego`, `/api/caja/turnos/cerrar`, `/api/caja/turnos/{id_turno}/cerrar`, `/api/caja/turnos/cierres` | `GET`, `POST` | Consultar arqueo ciego, ejecutar cierre definitivo irreversible y listar cierres |
+| **RF-05.03, RF-05.04** | `/api/pagos/registrar`, `/api/pagos/venta/{id_venta}` | `POST`, `GET` | Registrar cobros simples o mixtos (efectivo con vuelto, tarjeta/transferencia con referencia) y listar pagos |
+| **RF-06.01–06.04** | `/api/clientes`, `/api/clientes/{id_cliente}`, `/api/clientes/consumidor-final`, `/api/clientes/{id_cliente}/preferencias` | `GET`, `POST`, `PUT` | CRUD de clientes (cédula/RUC), Consumidor Final (`9999999999`), historial y preferencias de consumo |
+| **RF-07.01–07.04** | `/api/reportes/inventario`, `/api/reportes/ventas`, `/api/reportes/ventas/productos`, `/api/reportes/ventas/categorias`, `/api/reportes/cierres`, `/api/reportes/clientes/ranking` | `GET` | Reportes gerenciales consolidados (excluyendo Consumidor Final en ranking de clientes) |
+| **RF-07.01–07.04** | `/api/reportes/{tipo}/exportar` | `GET` | Exportación de reportes en formatos **PDF** y **XLSX** |
 
 `Base.metadata.create_all()` no altera tablas SQLite existentes. Para aplicar columnas nuevas en un entorno local existente, respalda y elimina `minimercado.db` antes de reiniciar la aplicación; el sistema no elimina automáticamente ninguna base de datos. En PostgreSQL, `docs/schema.sql` incluye las sentencias `ALTER TABLE` correspondientes.
 
