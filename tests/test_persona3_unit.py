@@ -179,6 +179,7 @@ class TestProveedorService:
 
     @pytest.mark.parametrize("ruc_invalido", ["1790016918001", "1790016919000", "9999999999001"])
     def test_crear_proveedor_ruc_invalido(self, ctx, ruc_invalido):
+        ctx.repo.find_by_ruc.return_value = None
         req = ProveedorRequest(
             ruc=ruc_invalido,
             razon_social="Proveedor Inválido",
@@ -630,6 +631,8 @@ class TestOrdenCompraService:
 
         ctx.cfg.generar_siguiente_secuencial.assert_called_once_with("ORDEN_COMPRA")
         ctx.repo.save.assert_called_once()
+        orden_guardada = ctx.repo.save.call_args.args[0]
+        assert orden_guardada.total == Decimal("10.12")
         assert ctx.db.add.call_count == 2
         assert all(
             isinstance(call.args[0], HistorialCostoProveedor)
