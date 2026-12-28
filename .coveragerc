@@ -1,0 +1,16 @@
+[run]
+branch = True
+include =
+    app/services/categoria_service.py
+    app/services/producto_service.py
+    app/services/inventario_service.py
+    app/services/kardex_service.py
+    app/services/etiqueta_service.py
+
+[report]
+show_missing = True
+skip_empty = True
+fail_under = 60
+
+[html]
+directory = htmlcov
