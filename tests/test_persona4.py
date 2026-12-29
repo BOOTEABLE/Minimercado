@@ -288,3 +288,39 @@ def test_endpoint_busqueda_y_permisos_integrados_con_testclient(db):
         assert forbidden.status_code == 403
     finally:
         app.dependency_overrides.clear()
+
+
+def test_endpoints_promociones_admin_vigencia_y_validacion(db):
+    def db_override():
+        yield db
+
+    app.dependency_overrides[get_db] = db_override
+    app.dependency_overrides[get_current_user] = lambda: CurrentUser(9, "admin-test", "Administrador", "jti")
+    client = TestClient(app)
+    payload = {
+        "nombre": "Oferta de prueba",
+        "tipo": "porcentaje",
+        "valor": "10.00",
+        "alcance": "producto",
+        "id_producto": 1,
+        "fecha_inicio": date.today().isoformat(),
+        "fecha_fin": date.today().isoformat(),
+        "activa": True,
+    }
+    try:
+        creada = client.post("/api/promociones", json=payload)
+        assert creada.status_code == 200
+        assert creada.json()["data"][0]["nombre"] == "Oferta de prueba"
+
+        vigentes = client.get("/api/promociones/vigentes")
+        assert vigentes.status_code == 200
+        assert any(promo["id_promocion"] == creada.json()["data"][0]["id_promocion"] for promo in vigentes.json()["data"])
+
+        invalida = {**payload, "fecha_fin": "2020-01-01", "fecha_inicio": "2020-01-02"}
+        assert client.post("/api/promociones", json=invalida).status_code == 400
+
+        app.dependency_overrides[get_current_user] = lambda: CurrentUser(9, "cajero-test", "Cajero", "jti")
+        prohibida = client.post("/api/promociones", json=payload)
+        assert prohibida.status_code == 403
+    finally:
+        app.dependency_overrides.clear()

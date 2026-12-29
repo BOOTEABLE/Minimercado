@@ -2,10 +2,10 @@
 
 **Herramienta utilizada:** OpenAI Codex (ChatGPT).
 
-**Prompt utilizado:**
+**Prompt utilizado (fragmento):**
 
-> “Ayúdame con el cálculo del carrito de ventas en FastAPI. Propón una implementación por capas que valide cantidades positivas y calcule subtotal, IVA y total usando `Decimal` y `ResponseRest`.”
+> “Escribe una prueba con pytest para `VentasService.calcular_carrito` que use `Decimal` y compruebe subtotal, base imponible, IVA y total cuando hay productos con tarifa del 15% y del 0%.”
 
-**Respuesta obtenida:** La IA propuso separar la lógica de cálculo en el servicio y devolver los importes del carrito mediante el endpoint.
+**Respuesta obtenida:** La IA propuso `test_calculo_tasas_y_round_half_up`, con dos líneas de carrito, una por cada tarifa, y aserciones para los importes esperados.
 
-**Revisión crítica:** Revisé la propuesta y la ajusté para usar las tarifas de IVA configuradas, validar stock y precio, y aplicar redondeo monetario a dos decimales. También comprobé el cálculo con pruebas automatizadas.
+**Revisión crítica (menos de 100 palabras):** La prueba no es trivial: compara resultados monetarios concretos para subtotal, bases por tarifa, IVA y total, e incluye un precio que verifica el redondeo `ROUND_HALF_UP`. Revisé manualmente los valores esperados y confirmé que la tarifa se toma de `ConfiguracionGeneral`. La prueba comprueba la lógica del servicio, aunque por sí sola no cubre errores de permisos, caja o inventario; esos casos se verifican en pruebas separadas.
