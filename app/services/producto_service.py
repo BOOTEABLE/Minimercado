@@ -26,6 +26,17 @@ class ProductoService:
 
     @staticmethod
     def calcular_digito_verificador(base_ean12: str) -> str:
+        """Calcula el dígito verificador módulo 10 para una base EAN-13 de 12 dígitos.
+
+        >>> ProductoService.calcular_digito_verificador("200000000001")
+        '5'
+        >>> ProductoService.calcular_digito_verificador("786100012345")
+        '7'
+        >>> ProductoService.calcular_digito_verificador("123")
+        Traceback (most recent call last):
+            ...
+        ValueError: La base EAN debe contener 12 dígitos
+        """
         if len(base_ean12) != 12 or not base_ean12.isdigit():
             raise ValueError("La base EAN debe contener 12 dígitos")
         total = sum(int(digito) * (1 if indice % 2 == 0 else 3) for indice, digito in enumerate(base_ean12))
@@ -33,6 +44,15 @@ class ProductoService:
 
     @classmethod
     def es_ean13_valido(cls, codigo_barras: str) -> bool:
+        """Valida longitud numérica y dígito verificador de un código EAN-13.
+
+        >>> ProductoService.es_ean13_valido("2000000000015")
+        True
+        >>> ProductoService.es_ean13_valido("2000000000019")
+        False
+        >>> ProductoService.es_ean13_valido("ABC")
+        False
+        """
         return len(codigo_barras) == 13 and codigo_barras.isdigit() and cls.calcular_digito_verificador(codigo_barras[:12]) == codigo_barras[-1]
 
     def generar_codigo_barras_interno(self) -> str:
