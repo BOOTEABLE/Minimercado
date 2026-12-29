@@ -157,6 +157,21 @@ uvicorn app.main:app --reload
 pytest -v
 ```
 
+### 5. Medir cobertura de Persona 4
+```powershell
+python -m coverage erase
+python -m coverage run -m pytest tests/test_persona4.py -q
+python -m coverage report `
+  app/controllers/venta_controller.py `
+  app/controllers/promociones_controller.py `
+  app/models/venta.py app/models/detalle_venta.py app/models/promocion.py `
+  app/repositories/venta_repository.py app/repositories/promocion_repository.py `
+  app/schemas/venta_schema.py app/schemas/promocion_schema.py `
+  app/services/venta_service.py app/services/promocion_service.py `
+  app/services/ventas/ports.py app/services/ventas/ventas_service.py
+```
+Se conserva el `.coveragerc` compartido del proyecto, que exige al menos **60%**. El reporte filtra los controladores, modelos, repositorios, schemas y servicios de Persona 4; la última medición de esos archivos fue **93%**.
+
 ---
 
 ## Flujo de Trabajo Colaborativo en GitHub
