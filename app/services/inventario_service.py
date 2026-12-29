@@ -34,10 +34,26 @@ class InventarioService:
 
     @staticmethod
     def _umbral_producto(stock_minimo: int, umbral_global: int) -> int:
+        """Determina el umbral efectivo priorizando el stock mínimo propio del producto.
+
+        >>> InventarioService._umbral_producto(5, 10)
+        5
+        >>> InventarioService._umbral_producto(0, 10)
+        10
+        """
         return int(stock_minimo) if int(stock_minimo) > 0 else umbral_global
 
     @staticmethod
     def _estado_stock(stock_actual: int, umbral: int) -> str:
+        """Clasifica el estado de stock según el umbral aplicado.
+
+        >>> InventarioService._estado_stock(0, 5)
+        'Agotado'
+        >>> InventarioService._estado_stock(5, 5)
+        'Stock Bajo'
+        >>> InventarioService._estado_stock(12, 5)
+        'Normal'
+        """
         if stock_actual <= 0:
             return "Agotado"
         if stock_actual <= umbral:
